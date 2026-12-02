@@ -20,6 +20,12 @@ Mapping (see the constants below for the exact numbers)
                       (bounce: up-bounce, then dip, then up-bounce ...); spins keep
                       one direction within a section and flip only when the
                       section of the accent beat differs from the previous spin's.
+* dip fallback     -> a dip that fails only the altitude band (base altitude near
+                      altitude_min) is retried on the same beat as an up-bounce.
+                      Up after up is a reversal, so it gets a hover (or the usual
+                      "no room for reversal hover"). It is a normal schedule entry,
+                      not listed in ``skipped``; the sign still flips after it, so
+                      the next bounce tries a dip again.
 * limits.yaml      -> amplitude is scaled down until velocity, acceleration and
                       yaw-rate limits hold; below the minimum amplitude, or if the
                       motion would leave the geofence / altitude band, a longer
@@ -303,11 +309,24 @@ def generate_schedule(
 
     def try_candidate(prim: str, n_beats: int, k: int, lo: float, hi: float):
         """(move, None) if ``prim`` fits accented on beat k inside slot [lo, hi],
-        else (None, reason)."""
+        else (None, reason).
+
+        Dip fallback: a dip (bounce, sign < 0) that fails only the altitude band
+        is retried on the same beat and slot as an up-bounce, through every
+        normal check (scale-down, envelope, min duration, reversal hover)."""
+        sign = sign_for(prim, float(beats[k]))
+        move, why = fit_candidate(prim, n_beats, k, lo, hi, sign)
+        if prim == "bounce" and sign < 0 and why == "altitude":
+            move, up_why = fit_candidate(prim, n_beats, k, lo, hi, -sign)
+            if move is None:
+                why = f"{up_why} (as up-bounce; dip: altitude)"
+        return move, why
+
+    def fit_candidate(prim: str, n_beats: int, k: int, lo: float, hi: float, sign: float):
+        """``try_candidate`` for one fixed sign."""
         b = float(beats[k])
         min_dur = _min_duration(limits, prim)
         amp_lo, _ = AMPLITUDE_RANGE[prim]
-        sign = sign_for(prim, b)
         if lo < -TOL:  # tolerance: 0.9 - 0.3 != 0.6 in floating point
             return None, "would start before t=0"
         lo = max(lo, 0.0)

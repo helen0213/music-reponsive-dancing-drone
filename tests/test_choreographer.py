@@ -607,18 +607,73 @@ def test_consecutive_bounces_alternate_and_flow_without_hover():
     assert_schedule_ok(schedule, skipped, features, limits)
 
 
-def test_dip_below_altitude_min_is_rejected():
-    """A dip still has to stay inside the altitude band: flying 0.1 m above
-    altitude_min, a 0.15 m dip is rejected ("altitude"), never emitted."""
-    features = make_features(beat_grid(1.0, 6.0, 0.5))  # bounce only, rms 0.5 -> 0.15 m
+def test_dip_below_altitude_min_falls_back_to_up_bounce_with_hover():
+    """Flying 0.1 m above altitude_min, a 0.15 m dip would leave the band: the
+    beat is danced as an up-bounce instead. Up after up is a reversal, so every
+    pair gets a hover; bounces keep being placed and none is rejected for
+    "altitude" (it used to reject every bounce after the first)."""
+    features = make_features(beat_grid(1.0, 10.0, 0.5))  # bounce only, rms 0.5 -> 0.15 m
     limits = loose_limits()
     base = limits.altitude_min + 0.1
     schedule, skipped = generate_schedule(features, limits, base_altitude=base)
     mv = moves(schedule)
-    assert mv and all(m["params"]["dz"] > 0 for m in mv)  # only the up-bounce fits
+    assert len(mv) >= 8 and all(m["params"]["dz"] > 0 for m in mv)
+    for a, b in zip(mv, mv[1:]):  # a hover of at least HOVER_S between each pair
+        nxt = schedule[schedule.index(a) + 1]
+        assert nxt["primitive"] == "hover" and nxt["duration"] >= HOVER_S - 1e-3, (a, nxt, b)
+        assert schedule[schedule.index(a) + 2] is b
     rejected = kind(skipped, "rejected")
-    assert rejected and all(r["reason"] == "altitude" for r in rejected)
+    assert not any("altitude" in r["reason"] for r in rejected), rejected
+    assert len(rejected) <= 1 and all(r["t"] >= 9.0 for r in rejected)  # at most one beat squeezed out at the tail
     assert validate_schedule(schedule, limits, base) == []
+    assert_schedule_ok(schedule, skipped, features, limits)
+
+
+def test_dip_fallback_without_room_for_hover_is_rejected_with_reason():
+    """The fallback up-bounce must pass the normal checks: in a 1-beat slot right
+    after an up-bounce there is no room for its reversal hover."""
+    features = make_features([1.0, 1.5])  # one 1-beat slot each, no stretch possible
+    limits = loose_limits()
+    base = limits.altitude_min + 0.1
+    schedule, skipped = generate_schedule(features, limits, base_altitude=base)
+    assert [m["t_peak"] for m in schedule] == [1.0] and schedule[0]["params"]["dz"] > 0
+    assert len(skipped) == 1 and skipped[0]["t"] == 1.5 and skipped[0]["kind"] == "rejected"
+    assert skipped[0]["reason"].startswith("no room for reversal hover")
+    assert skipped[0]["reason"].endswith("(as up-bounce; dip: altitude)")
+
+
+def test_dips_return_when_altitude_allows():
+    """Loud (0.25 m) dips do not fit 0.1 m above altitude_min, so the loud part
+    is up-bounces with hovers; quiet (0.05 m) dips fit, so the quiet part
+    alternates up / dip again and flows without hovers."""
+    features = make_features(beat_grid(1.0, 12.0, 0.5), rms=lambda t: 1.0 if t < 5.4 else 0.0)
+    limits = loose_limits()
+    base = limits.altitude_min + 0.1
+    schedule, skipped = generate_schedule(features, limits, base_altitude=base)
+    mv = moves(schedule)
+    loud = [m for m in mv if m["t_peak"] <= 5.0]
+    quiet = [m for m in mv if m["t_peak"] >= 6.0]
+    assert len(loud) >= 3 and all(m["params"]["dz"] > 0 for m in loud)
+    assert len(quiet) >= 5
+    signs = [np.sign(m["params"]["dz"]) for m in quiet]
+    assert -1.0 in signs and all(a == -b for a, b in zip(signs, signs[1:]))  # dips are back, alternating
+    first_quiet = schedule.index(quiet[0])
+    assert not any(m["primitive"] == "hover" for m in schedule[first_quiet:])
+    assert not any("altitude" in r["reason"] for r in kind(skipped, "rejected"))
+    assert validate_schedule(schedule, limits, base) == []
+    assert_schedule_ok(schedule, skipped, features, limits)
+
+
+def test_example_schedule_unchanged_at_normal_altitude():
+    """At the default (mid-band) altitude no dip hits the band, so the fallback
+    never fires: the checked-in example schedule is reproduced byte for byte."""
+    features = _example_features()
+    path = REPO_ROOT / "assets" / "schemas" / "schedule.example.json"
+    if not path.exists():
+        pytest.skip("schedule.example.json not created yet")
+    limits = Limits.from_yaml(REPO_ROOT / "assets" / "config" / "limits.yaml")
+    schedule, _ = generate_schedule(features, limits)
+    assert json.dumps(schedule, indent=2) == path.read_text()
 
 
 SPIN_SECTIONS = [[0.0, 0.2, "a"], [0.2, 0.4, "b"], [0.4, 5.25, "c"], [5.25, 60.0, "d"]]  # c, d -> (.., spin)
