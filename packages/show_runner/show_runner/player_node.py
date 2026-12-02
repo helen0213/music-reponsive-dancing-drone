@@ -7,6 +7,8 @@ waits for a start signal that says "song time 0 is N seconds from now".
   subscribes  show/takeoff       std_msgs/Empty    take off and start the heartbeat
               show/start_in      std_msgs/Float64  start the schedule, song t=0 in N seconds
                                                    (negative = the song started that long ago)
+              show/start_at      std_msgs/Float64  song origin as synchronized Unix time
+              range_topic        sensor_msgs/Range bottom ToF, logged on receipt
               show/motion_event  std_msgs/String    (from primitives_node, logged)
               show/safety_event  std_msgs/String    (from safety_node, logged)
   publishes   show/cmd_in        std_msgs/String   JSON commands + 10 Hz heartbeat -> safety_node
@@ -18,6 +20,7 @@ event is appended to a CSV in the logs folder:
 
 import csv
 import json
+import math
 import os
 import time
 from datetime import datetime
@@ -25,6 +28,8 @@ from pathlib import Path
 
 import rclpy
 from rclpy.node import Node
+from rclpy.qos import qos_profile_sensor_data
+from sensor_msgs.msg import Range
 from std_msgs.msg import Empty, Float64, String
 
 from .player_logic import Latency, build_send_plan, load_schedule, schedule_end_time
@@ -62,14 +67,18 @@ class PlayerNode(Node):
         else:
             self.get_logger().warn("No schedule_path given: nothing to play.")
 
-        self._open_log()
-
         self.t0 = None  # monotonic time of song t=0
+        self._open_log()
         self.index = 0
         self.running = False
         self.heartbeat_on = False
         self.last_heartbeat = 0.0
 
+        vehicle = os.environ.get("VEHICLE_NAME", "dd24")
+        self.declare_parameter("range_topic", f"/{vehicle}/bottom_tof_driver_node/range")
+        self.create_subscription(Range, self.get_parameter("range_topic").value,
+                                 self._on_range, qos_profile_sensor_data)
+        self.create_subscription(Float64, "show/start_at", self._on_start_at, 10)
         self.pub_cmd = self.create_publisher(String, "show/cmd_in", 50)
         self.create_subscription(Empty, "show/takeoff", self._on_takeoff, 10)
         self.create_subscription(Float64, "show/start_in", self._on_start, 10)
@@ -84,12 +93,21 @@ class PlayerNode(Node):
         if not log_dir:
             log_dir = os.path.join(os.environ.get("DT_PROJECT_PATH", "."), "logs")
         Path(log_dir).mkdir(parents=True, exist_ok=True)
-        self.log_path = Path(log_dir) / f"show_{datetime.now():%Y%m%d_%H%M%S}.csv"
+        self.log_path = Path(log_dir) / f"show_{datetime.now():%Y%m%d_%H%M%S_%f}.csv"
         self._log_file = open(self.log_path, "w", newline="")
         self._csv = csv.writer(self._log_file)
         self._csv.writerow(["wall_time_s", "song_time_s", "event", "primitive", "beat_s", "detail"])
+        self.telemetry_path = self.log_path.with_suffix(".telemetry.csv")
+        self._telemetry_file = open(self.telemetry_path, "x", newline="")
+        self._telemetry = csv.writer(self._telemetry_file)
+        self._telemetry.writerow(["wall_time_s", "song_time_s", "z"])
         self._log("node_start", detail=str(self.log_path))
         self.get_logger().info(f"Logging to {self.log_path}")
+
+    def _on_range(self, msg):
+        if math.isfinite(msg.range) and msg.min_range <= msg.range <= msg.max_range:
+            self._telemetry.writerow([f"{time.time():.6f}", self._song_time(), msg.range])
+            self._telemetry_file.flush()
 
     def _song_time(self):
         return "" if self.t0 is None else f"{time.monotonic() - self.t0:.4f}"
@@ -117,14 +135,22 @@ class PlayerNode(Node):
         self._log("takeoff", "takeoff")
 
     def _on_start(self, msg: Float64):
-        if self.running:
-            self.get_logger().warn("start_in ignored: show already running.")
+        self._start(float(msg.data))
+
+    def _on_start_at(self, msg):
+        self._start(float(msg.data) - time.time())
+
+    def _start(self, delay):
+        if not math.isfinite(delay) or not self.heartbeat_on or not self.plan or self.t0 is not None:
+            self.get_logger().warn("Start ignored: need takeoff, a schedule and a fresh show.")
             return
-        delay = float(msg.data)
         self.t0 = time.monotonic() + delay
         self.index = 0
         self.running = True
         self._log("start", detail=f"song t=0 in {delay:.3f}s (wall {time.time() + delay:.4f})")
+        for c in self.plan:
+            if c.primitive != "hover":
+                self._log("beat_target", c.primitive, f"{c.t_peak:.4f}")
         self.get_logger().info(f"Show starts in {delay:.2f}s")
 
     # ---------------- main loop ---------------- #
@@ -165,6 +191,7 @@ class PlayerNode(Node):
         try:
             self._log("node_stop")
             self._log_file.close()
+            self._telemetry_file.close()
         except Exception:
             pass
         super().destroy_node()

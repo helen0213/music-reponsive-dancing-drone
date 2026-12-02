@@ -23,6 +23,7 @@ setup(
     entry_points={
         "console_scripts": [
             "safety_node = show_runner.safety_node:main",
+            "altitude_model = show_runner.altitude_model:main",
             "player_node = show_runner.player_node:main",
         ],
     },

@@ -6,13 +6,14 @@ ros2 launch show_runner show.launch.py \
 
 config_path is a DIRECTORY containing limits.yaml and latency.yaml.
 Audio is not a parameter: the music is played externally (phone) and the
-laptop sends the start signal on show/start_in.
+laptop sends the start signal on show/start_at (or manually on show/start_in).
 """
 
 import os
 
 from launch import LaunchDescription
-from launch.actions import DeclareLaunchArgument
+from launch.conditions import IfCondition, UnlessCondition
+from launch.actions import DeclareLaunchArgument, SetLaunchConfiguration
 from launch.substitutions import LaunchConfiguration, PathJoinSubstitution
 from launch_ros.actions import Node
 from launch_ros.parameter_descriptions import ParameterValue
@@ -42,6 +43,8 @@ def generate_launch_description():
                 description="Directory containing limits.yaml and latency.yaml.",
             ),
             DeclareLaunchArgument("hover_altitude", default_value="1.0", description="Takeoff altitude, m."),
+            DeclareLaunchArgument("range_topic", default_value="/" + os.environ.get("VEHICLE_NAME", "dd24")
+                                  + "/bottom_tof_driver_node/range"),
             DeclareLaunchArgument("log_dir", default_value="", description="Where the player writes its CSV log."),
             Node(
                 package="show_runner",
@@ -51,7 +54,17 @@ def generate_launch_description():
                 emulate_tty=True,
                 parameters=[{"config_path": ParameterValue(limits_file, value_type=str), "hover_altitude": hover_altitude}],
             ),
+            DeclareLaunchArgument("model_sim", default_value="false",
+                                  description="Run a local altitude response model in place of the drone."),
+            SetLaunchConfiguration("range_topic", "/show/model_range", condition=IfCondition(LaunchConfiguration("model_sim"))),
             Node(
+                condition=IfCondition(LaunchConfiguration("model_sim")),
+                package="show_runner", executable="altitude_model", output="screen",
+                parameters=[{"config_path": ParameterValue(limits_file, value_type=str),
+                             "hover_altitude": hover_altitude}],
+            ),
+            Node(
+                condition=UnlessCondition(LaunchConfiguration("model_sim")),
                 package="drone_primitives",
                 executable="primitives_node",
                 name="primitives_node",
@@ -68,6 +81,7 @@ def generate_launch_description():
                 parameters=[
                     {
                         "schedule_path": schedule_path,
+                        "range_topic": as_str("range_topic"),
                         "config_path": config_path,
                         "log_dir": as_str("log_dir"),
                     }

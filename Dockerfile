@@ -87,6 +87,9 @@ RUN . /opt/ros/${ROS2_DISTRO}/setup.sh && \
 COPY ./launchers/. "${PROJECT_LAUNCHERS_PATH}/"
 RUN dt-install-launchers "${PROJECT_LAUNCHERS_PATH}"
 
+COPY ./assets/config "${PROJECT_PATH}/assets/config"
+COPY ./assets/schemas "${PROJECT_PATH}/assets/schemas"
+
 # install scripts
 COPY ./assets/entrypoint.d "${PROJECT_PATH}/assets/entrypoint.d"
 COPY ./assets/environment.d "${PROJECT_PATH}/assets/environment.d"

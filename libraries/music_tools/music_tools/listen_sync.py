@@ -12,15 +12,14 @@ onset envelope of the reference clip.
 CLI (needs ``sounddevice`` and a microphone):
     python -m music_tools.listen_sync clip.wav --seconds 4
 
-TODO(tutorial/interface): delivering the result to the drone. The player expects
-``show/start_in`` (std_msgs/Float64: seconds from now until song t=0; negative
-if the song already started). How the laptop publishes into the drone's ROS 2
-graph (macOS has no native ROS 2) is not defined yet, so the CLI only prints it.
+Pass --publish on a ROS host, or --ros-container NAME on a laptop with
+a running ROS container on the drone's graph. Both machines need synced wall clocks.
 """
 
 from __future__ import annotations
 
 import argparse
+import subprocess
 import sys
 import time
 
@@ -79,15 +78,18 @@ def estimate_offset(recording: np.ndarray, reference: np.ndarray, sr: int = SR, 
 
 
 def main(argv=None) -> int:
-    import librosa
-    import sounddevice as sd
-
     ap = argparse.ArgumentParser(description="Align the microphone with a known clip")
     ap.add_argument("reference", help="the clip being played")
     ap.add_argument("--seconds", type=float, default=4.0, help="how long to listen")
     ap.add_argument("--device", default=None)
     ap.add_argument("--allow-midsong", action="store_true", help="accept the song having started long before the recording")
+    transport = ap.add_mutually_exclusive_group()
+    transport.add_argument("--publish", action="store_true", help="send via local ROS 2 CLI")
+    transport.add_argument("--ros-container", help="send via a running Docker container on the ROS graph")
     args = ap.parse_args(argv)
+
+    import librosa
+    import sounddevice as sd
 
     ref, _ = librosa.load(args.reference, sr=SR, mono=True)
     print(f"listening for {args.seconds}s ...", file=sys.stderr)
@@ -101,7 +103,13 @@ def main(argv=None) -> int:
     song_t0_wall = rec_start + offset_s  # wall time at which the song's t=0 occurred
     start_in = song_t0_wall - time.time()  # negative: the song started that long ago
     print(f"offset_in_recording={offset_s:.3f}s confidence={conf:.3f} start_in={start_in:.3f}s")
-    # TODO: publish start_in to show/start_in on the drone (interface not defined yet).
+    if args.publish or args.ros_container:
+        cmd = ["ros2", "topic", "pub", "--once", "--wait-matching-subscriptions", "1",
+               "/show/start_at", "std_msgs/msg/Float64", f"{{data: {song_t0_wall:.9f}}}"]
+        if args.ros_container:
+            cmd = ["docker", "exec", args.ros_container, "bash", "-c",
+                   'source /environment.sh && exec "$@"', "bash", *cmd]
+        subprocess.run(cmd, check=True, timeout=15)
     return 0
 
 

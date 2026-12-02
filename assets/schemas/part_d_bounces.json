@@ -1,0 +1,5 @@
+[
+  {"t_start": 1.0, "t_peak": 2.0, "primitive": "bounce", "params": {"dz": 0.12}, "duration": 2.0},
+  {"t_start": 5.0, "t_peak": 6.0, "primitive": "bounce", "params": {"dz": 0.10}, "duration": 2.0},
+  {"t_start": 9.0, "t_peak": 10.0, "primitive": "bounce", "params": {"dz": 0.14}, "duration": 2.0}
+]

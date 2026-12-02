@@ -53,7 +53,7 @@ def compute_sync_metrics(
                 continue
         per_move.append({"beat_s": float(b), "offset_ms": None})
     off = np.asarray(offsets_ms, dtype=float)
-    n_hit = int(np.sum(np.abs(off) <= hit_tol_s * 1000.0)) if len(off) else 0
+    n_hit = int(np.sum(np.abs(off) <= hit_tol_s * 1000.0 + 1e-9)) if len(off) else 0
     return {
         "n_beats": int(len(beats)),
         "n_matched": int(len(off)),
@@ -72,10 +72,12 @@ def detect_motion_events(
     from scipy.signal import find_peaks
 
     t = np.asarray(times, dtype=float)
-    v = np.abs(np.asarray(values, dtype=float) - np.median(values))
     if len(t) < 3:
         return np.array([])
+    v = np.abs(np.asarray(values, dtype=float) - np.median(values))
     dt = float(np.median(np.diff(t)))
+    if dt <= 0:
+        raise ValueError("telemetry timestamps must advance")
     idx, _ = find_peaks(v, prominence=min_prominence, distance=max(1, int(min_separation_s / dt)))
     return t[idx]
 
@@ -83,9 +85,14 @@ def detect_motion_events(
 def load_player_log(path) -> Tuple[float, List[float]]:
     """(song clock origin in wall time, beat targets of the non-hover commands)."""
     beats: List[float] = []
+    planned = []
     t0_wall = None
     with open(path, newline="") as f:
         for row in csv.DictReader(f):
+            if row["event"] == "start":
+                t0_wall = float(row["wall_time_s"]) - float(row["song_time_s"])
+            if row["event"] == "beat_target":
+                planned.append(float(row["beat_s"]))
             if row["event"] == "cmd_sent":
                 if t0_wall is None and row["song_time_s"]:
                     t0_wall = float(row["wall_time_s"]) - float(row["song_time_s"])
@@ -93,14 +100,20 @@ def load_player_log(path) -> Tuple[float, List[float]]:
                     beats.append(float(row["beat_s"]))
     if t0_wall is None:
         raise ValueError("no cmd_sent rows in the player log")
-    return t0_wall, beats
+    return t0_wall, planned or beats
 
 
-def load_telemetry(path, value_col: str) -> Tuple[np.ndarray, np.ndarray]:
+def load_telemetry(path, value_col: str, t0_wall=None) -> Tuple[np.ndarray, np.ndarray]:
     wall, val = [], []
     with open(path, newline="") as f:
         for row in csv.DictReader(f):
-            wall.append(float(row["wall_time_s"]))
+            if t0_wall is not None and "song_time_s" in row:
+                if not row["song_time_s"]:
+                    continue
+                wall.append(float(row["song_time_s"]))
+            else:
+                stamp = float(row["wall_time_s"])
+                wall.append(stamp if t0_wall is None else stamp - t0_wall)
             val.append(float(row[value_col]))
     return np.asarray(wall), np.asarray(val)
 
@@ -115,8 +128,16 @@ def main(argv=None) -> int:
     args = ap.parse_args(argv)
 
     t0_wall, beats = load_player_log(args.log)
-    wall, val = load_telemetry(args.telemetry, args.value_col)
-    events = detect_motion_events(wall - t0_wall, val, args.min_prominence)
+    times, val = load_telemetry(args.telemetry, args.value_col, t0_wall)
+    if len(times) < 3:
+        ap.error("fewer than three telemetry samples available for this show")
+    if beats:
+        # Exclude takeoff, landing and idle logging from the baseline estimate.
+        window = (times >= min(beats) - 1.0) & (times <= max(beats) + 1.0)
+        times, val = times[window], val[window]
+        if len(times) < 3:
+            ap.error("no usable telemetry around the scheduled accents")
+    events = detect_motion_events(times, val, args.min_prominence)
     report = compute_sync_metrics(beats, events)
     summary = {k: v for k, v in report.items() if k != "per_move"}
     print(json.dumps(summary, indent=2))
