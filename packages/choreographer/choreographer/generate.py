@@ -7,28 +7,67 @@ Plain script and importable module (no ROS). Usage:
 
 Mapping (see the constants below for the exact numbers)
 -------------------------------------------------------
-* beats            -> move timing. Each move is centred on a beat: its accent
-                      (``t_peak``) lands on the beat and it spans +-duration/2.
-* beat gap         -> move duration. If one beat gap is shorter than the
-                      primitive's ``min_duration`` the move is stretched over
-                      2 or 4 beats; if even 4 beats are too short it is rejected.
+* beats            -> move timing, from the real beat times (see "Timing").
 * RMS energy       -> amplitude, between the primitive's min and max amplitude.
-* spectral centroid-> move type. Below the track's median centroid (bass-heavy)
-                      pick the section palette's first pattern, above it
-                      (treble-heavy) the second.
+* spectral centroid-> move type, read at the beat the move accents. Below the
+                      track's median centroid (bass-heavy) pick the section
+                      palette's first pattern, above it (treble-heavy) the second.
 * sections         -> palette. Each distinct section label gets one pair of
                       patterns (PALETTES), in order of first appearance.
-* reversals        -> if a move's outbound direction is opposite to the previous
-                      move's, a ``hover`` of at least HOVER_S is inserted between
-                      them; if there is no room the move is skipped.
+* reversals        -> see "Reversals"; a ``hover`` of at least HOVER_S is put
+                      between two moves that reverse direction.
+* signs            -> side steps, circles and bounces alternate sign move to move
+                      (bounce: up-bounce, then dip, then up-bounce ...); spins keep
+                      one direction within a section and flip only when the
+                      section of the accent beat differs from the previous spin's.
 * limits.yaml      -> amplitude is scaled down until velocity, acceleration and
                       yaw-rate limits hold; below the minimum amplitude, or if the
-                      motion would leave the geofence / altitude band, the move is
-                      rejected. Rejections are reported, never silently emitted.
+                      motion would leave the geofence / altitude band, a longer
+                      stretch is tried and finally the beat is rejected.
 
-Schedule entries: {"t_start", "t_peak", "primitive", "params", "duration"}
-(seconds; amplitudes in metres, spin in degrees). Takeoff and landing are not
-in the schedule; the player handles them.
+Timing (slots built from the real beat times b_0 .. b_N-1)
+----------------------------------------------------------
+* A 1-beat move on beat k owns the slot between the half-beat points around it,
+  [(b_k-1 + b_k)/2, (b_k + b_k+1)/2] (the first / last beat mirror their one gap).
+* An n-beat move (n in STRETCH_BEATS, n even) starting on beat s owns the slot
+  [b_s, b_s+n]; its accent is the middle beat b_s+n/2. It covers beats
+  s .. s+n-1; those other than the accent are reported as ``absorbed``. Beat
+  s+n is where the next move may start, so stretched moves tile back to back.
+* Accent rule: every move is centred on its accent beat (``t_peak``), so
+  ``t_start + duration/2 == t_peak`` holds exactly. Its half-width is the
+  *shorter* side of the slot, so when the tempo drifts or the beat tracker
+  jitters, the move is slightly shorter than its slot (a short still gap at
+  one end) instead of overlapping a neighbour or moving the accent off the beat.
+* Moves are placed greedily: the first beat not yet danced, absorbed or
+  rejected gets the shortest stretch (1, 2, 4, then 8 beats) that fits;
+  if none fits it is rejected with a reason.
+* Because slots tile, jitter cannot make moves overlap. Any remaining overlap
+  with the previous move (float rounding) of up to OVERLAP_SLACK_S is removed
+  by trimming the new move symmetrically about its accent; a larger overlap
+  (e.g. a 1-beat slot right after a stretched move) means that stretch does
+  not fit. A move that reverses direction may be trimmed the same way by up
+  to HOVER_S + OVERLAP_SLACK_S to make room for its hover.
+
+Reversals
+---------
+The direction of motion just after a move starts and just before it ends is
+sampled from its ``Motion`` (``sample``). A hover is needed when the previous
+move's final xyz direction is roughly opposite (cosine < REVERSAL_DOT) to the
+next move's initial direction, or when both turn in yaw and the yaw direction
+flips (spin cw then ccw). Out-and-back moves end moving back: a +y side step
+ends moving -y, so a following -y side step flows on, while a following +y side
+step (or any move starting along +y) reverses. Bounces alternate up / dip: an
+up-bounce ends moving down and the following dip starts down (and vice versa),
+so consecutive bounces flow. Spins keep one direction within a section, so
+only a spin pair across a section change can flip yaw and get a hover.
+
+Output: ``generate_schedule`` returns (schedule, skipped). Schedule entries are
+{"t_start", "t_peak", "primitive", "params", "duration"} (seconds; amplitudes
+in metres, spin in degrees). Every beat that is not a move's ``t_peak`` appears
+once in ``skipped`` as {"t", "primitive", "reason", "kind"} with kind
+"absorbed" (covered by a stretched move) or "rejected" (no move fits; never
+silently dropped). Takeoff and landing are not in the schedule; the player
+handles them.
 """
 
 from __future__ import annotations
@@ -58,11 +97,13 @@ PALETTES: List[Tuple[str, str]] = [  # (bass-heavy pick, treble-heavy pick) per 
     ("side_step", "spin"),
     ("circle", "spin"),
 ]
-STRETCH_BEATS = (1, 2, 4)  # allowed move lengths in beats
+STRETCH_BEATS = (1, 2, 4, 8)  # allowed move lengths in beats (1, then even numbers)
 HOVER_S = 0.15  # minimum hover between moves that reverse direction
+OVERLAP_SLACK_S = 0.025  # overlap with the previous move that is trimmed away instead of rejected
 DEFAULT_MIN_DURATION_S = 0.5  # used if limits.yaml has no entry for a primitive
 AMPLITUDE_SAFETY = 0.98  # scale-to-fit margin under the limits
-REVERSAL_DOT = -0.5  # headings with cosine below this count as a reversal
+REVERSAL_DOT = -0.5  # end/start directions with cosine below this count as a reversal
+DIRECTION_SAMPLE_FRAC = 0.02  # fraction of a move sampled to get its start / end direction
 TOL = 1e-6
 
 
@@ -84,9 +125,13 @@ def _section_index(sections, t: float, labels: Dict[str, int]) -> int:
     return labels[sections[-1][2]] if sections else 0
 
 
-def _beat_gaps(beats: np.ndarray) -> np.ndarray:
-    gaps = np.diff(beats)
-    return np.append(gaps, gaps[-1])
+def _section_occurrence(sections, t: float) -> int:
+    """Index of the section (occurrence, not label) containing t; outside every
+    section the last one, as in ``_section_index``."""
+    for i, (start, end, _) in enumerate(sections):
+        if start <= t < end:
+            return i
+    return len(sections) - 1 if sections else 0
 
 
 def _amplitude(prim: str, rms: float) -> float:
@@ -129,6 +174,39 @@ def _limit_factor(peaks, limits: Limits) -> float:
     )
 
 
+def _unit_or_zero(v: np.ndarray) -> np.ndarray:
+    n = float(np.linalg.norm(v))
+    return v / n if n > 1e-12 else np.zeros(3)
+
+
+def motion_directions(motion) -> Tuple[Tuple[np.ndarray, float], Tuple[np.ndarray, float]]:
+    """((start xyz unit vector, start yaw sign), (end xyz unit vector, end yaw sign)).
+
+    Sampled from the motion's public ``sample`` just after the start and just
+    before the end (min-jerk moves are at rest exactly at both ends). A zero
+    vector / 0.0 means no xyz / yaw motion there."""
+    dt = DIRECTION_SAMPLE_FRAC * motion.duration
+    p0, y0 = motion.sample(0.0)
+    p1, y1 = motion.sample(dt)
+    p2, y2 = motion.sample(motion.duration - dt)
+    p3, y3 = motion.sample(motion.duration)
+
+    def yaw_sign(d: float) -> float:
+        return float(np.sign(d)) if abs(d) > 1e-12 else 0.0
+
+    return (_unit_or_zero(p1 - p0), yaw_sign(y1 - y0)), (_unit_or_zero(p3 - p2), yaw_sign(y3 - y2))
+
+
+def is_reversal(prev_motion, next_motion) -> bool:
+    """True if ``next_motion`` starts roughly opposite to the way ``prev_motion`` ended
+    (xyz cosine < REVERSAL_DOT), or flips the yaw direction (spin cw -> ccw)."""
+    (_, _), (end_xyz, end_yaw) = motion_directions(prev_motion)
+    (start_xyz, start_yaw), (_, _) = motion_directions(next_motion)
+    if np.any(end_xyz) and np.any(start_xyz) and float(np.dot(end_xyz, start_xyz)) < REVERSAL_DOT:
+        return True
+    return end_yaw * start_yaw < 0
+
+
 # --------------------------------------------------------------------------- #
 # Validation (independent of how the schedule was produced)
 # --------------------------------------------------------------------------- #
@@ -169,16 +247,30 @@ def validate_schedule(schedule: List[dict], limits: Limits, base_altitude: Optio
 # --------------------------------------------------------------------------- #
 # Generation
 # --------------------------------------------------------------------------- #
+def _slot_points(beats: np.ndarray) -> np.ndarray:
+    """Half-beat points m_0 .. m_N: m_k sits between beat k-1 and beat k; the
+    first / last mirror the first / last gap. A 1-beat move on beat k owns
+    [m_k, m_k+1]."""
+    gaps = np.diff(beats)
+    mids = 0.5 * (beats[:-1] + beats[1:])
+    return np.concatenate([[beats[0] - gaps[0] / 2.0], mids, [beats[-1] + gaps[-1] / 2.0]])
+
+
 def generate_schedule(
     features: dict, limits: Limits, base_altitude: Optional[float] = None
 ) -> Tuple[List[dict], List[dict]]:
-    """Returns (schedule, rejected). ``rejected`` lists skipped moves with a reason."""
+    """Returns (schedule, skipped).
+
+    ``skipped`` lists every beat that is not a move's ``t_peak``, each with a
+    ``reason`` and ``kind``: "absorbed" (covered by a stretched move) or
+    "rejected" (no move fits there)."""
     if base_altitude is None:
         base_altitude = 0.5 * (limits.altitude_min + limits.altitude_max)
     beats = np.asarray(features.get("beats", []), dtype=float)
     if len(beats) < 2:
         return [], []
-    gaps = _beat_gaps(beats)
+    n_total = len(beats)
+    mids = _slot_points(beats)
     rms_at = _curve(features.get("rms"), 0.5)
     cent = features.get("centroid") or []
     cent_median = float(np.median([c[1] for c in cent])) if cent else 0.0
@@ -188,71 +280,94 @@ def generate_schedule(
     for _, _, lab in sections:
         labels.setdefault(lab, len(labels))
 
+    def pick(t: float) -> str:
+        pal = PALETTES[_section_index(sections, t, labels) % len(PALETTES)]
+        return pal[1] if cent_at(t) > cent_median else pal[0]
+
     schedule: List[dict] = []
-    rejected: List[dict] = []
+    skipped: List[dict] = []
     prev_end = 0.0
-    prev_heading: Optional[np.ndarray] = None
+    prev_motion = None
     flip: Dict[str, float] = {"side_step": 1.0, "circle": 1.0, "spin": 1.0, "bounce": 1.0}
+    last_spin_section: Optional[int] = None  # section of the last placed spin
 
-    def reject(t, prim, why):
-        rejected.append({"t": round(float(t), 4), "primitive": prim, "reason": why})
+    def sign_for(prim: str, b: float) -> float:
+        """Sign of the next ``prim`` accented at b: alternating patterns use
+        ``flip``; a spin flips only when its section differs from the last spin's."""
+        if prim == "spin" and last_spin_section is not None and _section_occurrence(sections, b) != last_spin_section:
+            return -flip["spin"]
+        return flip[prim]
 
-    for k, b in enumerate(beats):
-        # --- what to do ---
-        pal = PALETTES[_section_index(sections, b, labels) % len(PALETTES)]
-        prim = pal[1] if cent_at(b) > cent_median else pal[0]
+    def skip(t, prim, why, kind):
+        skipped.append({"t": round(float(t), 4), "primitive": prim, "reason": why, "kind": kind})
 
-        # --- how long and how big ---
-        # Try 1, 2 then 4 beats (never shorter than the primitive's min_duration):
-        # amplitude follows the energy, scaled down to satisfy the limits; if the
-        # amplitude would fall below its minimum, a longer stretch is tried.
+    def try_candidate(prim: str, n_beats: int, k: int, lo: float, hi: float):
+        """(move, None) if ``prim`` fits accented on beat k inside slot [lo, hi],
+        else (None, reason)."""
+        b = float(beats[k])
         min_dur = _min_duration(limits, prim)
         amp_lo, _ = AMPLITUDE_RANGE[prim]
-        sign = flip[prim]
-        chosen = None
-        why_not = f"beat gap {gaps[k]:.3f}s too short even over {STRETCH_BEATS[-1]} beats (min {min_dur}s)"
-        for n_beats in STRETCH_BEATS:
-            if n_beats * gaps[k] < min_dur - TOL:
-                continue
-            dur = n_beats * float(gaps[k])
-            if float(b) - dur / 2.0 < 0.0:
-                why_not = "would start before t=0"
-                break
-            amp = _amplitude(prim, rms_at(b))
+        sign = sign_for(prim, b)
+        if lo < -TOL:  # tolerance: 0.9 - 0.3 != 0.6 in floating point
+            return None, "would start before t=0"
+        lo = max(lo, 0.0)
+        # spacing: trim up to the slack (plus a hover on a reversal), never overlap
+        amp = _amplitude(prim, rms_at(b))
+        # direction depends on the params' signs only, not on duration or size
+        probe = build_motion(prim, _make_params(prim, amp, sign), 1.0)
+        reversal = prev_motion is not None and is_reversal(prev_motion, probe)
+        if prev_end - lo > OVERLAP_SLACK_S:
+            return None, "overlaps previous move"
+        half_plain = min(b - max(lo, prev_end), hi - b)  # without a reversal hover
+        lo = max(lo, prev_end + (HOVER_S if reversal else 0.0))
+        half = min(b - lo, hi - b)
+        dur = 2.0 * half
+        if dur <= TOL or dur < min_dur - TOL:  # zero = duplicate beat
+            if reversal and 2.0 * half_plain >= min_dur - TOL and half_plain > TOL:
+                return None, f"no room for reversal hover ({max(dur, 0.0):.3f}s left over {n_beats} beat(s), min {min_dur}s)"
+            return None, f"too short: {max(dur, 0.0):.3f}s over {n_beats} beat(s) (min {min_dur}s)"
+        motion = build_motion(prim, _make_params(prim, amp, sign), dur)
+        pk = motion.peaks()
+        factor = _limit_factor(pk, limits)
+        if factor > AMPLITUDE_SAFETY:
+            amp = amp * AMPLITUDE_SAFETY / factor
+            if amp < amp_lo:
+                return None, f"limits require amplitude {amp:.3f} below minimum {amp_lo} (even over {n_beats} beats)"
             motion = build_motion(prim, _make_params(prim, amp, sign), dur)
             pk = motion.peaks()
-            factor = _limit_factor(pk, limits)
-            if factor > AMPLITUDE_SAFETY:
-                amp = amp * AMPLITUDE_SAFETY / factor
-                if amp < amp_lo:
-                    why_not = f"limits require amplitude {amp:.3f} below minimum {amp_lo} (even over {n_beats} beats)"
-                    continue
-                motion = build_motion(prim, _make_params(prim, amp, sign), dur)
-                pk = motion.peaks()
-            envelope = _hits_envelope(pk, base_altitude, limits)
-            if envelope:
-                why_not = envelope
-                continue
-            chosen = (dur, amp, motion)
-            break
-        if chosen is None:
-            reject(b, prim, why_not)
-            continue
-        dur, amp, motion = chosen
-        t_start = float(b) - dur / 2.0
+        envelope = _hits_envelope(pk, base_altitude, limits)
+        if envelope:
+            return None, envelope
+        return (b - half, dur, amp, sign, motion, reversal), None
 
-        # --- spacing: no overlap, hover between direction reversals ---
-        heading = motion.heading
-        reversal = (
-            prev_heading is not None
-            and np.linalg.norm(prev_heading) > 0
-            and np.linalg.norm(heading) > 0
-            and float(np.dot(prev_heading, heading)) < REVERSAL_DOT
-        )
-        earliest = prev_end + (HOVER_S if reversal else 0.0)
-        if t_start < earliest - TOL:
-            reject(b, prim, "overlaps previous move" if not reversal else "no room for reversal hover")
+    i = 0
+    while i < n_total:
+        own_prim = pick(float(beats[i]))
+        why_not, why_prim, chosen = None, own_prim, None
+        for n_beats in STRETCH_BEATS:
+            if n_beats == 1:
+                k, lo, hi, covered = i, float(mids[i]), float(mids[i + 1]), [i]
+            else:
+                if i + n_beats > n_total - 1:  # the slot must end on a real beat
+                    if why_not is None:
+                        why_not = f"too few beats left for a {n_beats}-beat stretch"
+                    continue
+                k = i + n_beats // 2
+                lo, hi, covered = float(beats[i]), float(beats[i + n_beats]), list(range(i, i + n_beats))
+            prim = pick(float(beats[k]))
+            move, why = try_candidate(prim, n_beats, k, lo, hi)
+            if move is not None:
+                chosen = (prim, n_beats, k, covered, move)
+                break
+            why_not, why_prim = why, prim
+        if chosen is None:
+            if why_prim != own_prim:
+                why_not = f"{why_not} (as {why_prim})"
+            skip(beats[i], own_prim, why_not, "rejected")
+            i += 1
             continue
+
+        prim, n_beats, k, covered, (t_start, dur, amp, sign, motion, reversal) = chosen
         if reversal and t_start - prev_end > TOL:
             hov = t_start - prev_end
             schedule.append(
@@ -264,21 +379,29 @@ def generate_schedule(
                     "duration": round(hov, 4),
                 }
             )
-
         schedule.append(
             {
                 "t_start": round(t_start, 4),
-                "t_peak": round(float(b), 4),
+                "t_peak": round(float(beats[k]), 4),
                 "primitive": prim,
                 "params": _make_params(prim, amp, sign),
                 "duration": round(dur, 4),
             }
         )
-        flip[prim] = -sign if prim in ("side_step", "circle", "spin") else sign
+        for j in covered:
+            if j != k:
+                skip(beats[j], prim, f"covered by {n_beats}-beat {prim} at {round(float(beats[k]), 4)}s", "absorbed")
+        if prim == "spin":  # same direction for the rest of this section
+            flip[prim] = sign
+            last_spin_section = _section_occurrence(sections, float(beats[k]))
+        else:  # side_step, circle, bounce alternate move to move
+            flip[prim] = -sign
         prev_end = t_start + dur
-        prev_heading = heading
+        prev_motion = motion
+        i = covered[-1] + 1
 
-    return schedule, rejected
+    skipped.sort(key=lambda r: r["t"])
+    return schedule, skipped
 
 
 # --------------------------------------------------------------------------- #
@@ -299,7 +422,7 @@ def main(argv=None) -> int:
     with open(args.features) as f:
         features = json.load(f)
     limits = Limits.from_yaml(args.limits)
-    schedule, rejected = generate_schedule(features, limits, args.base_altitude)
+    schedule, skipped = generate_schedule(features, limits, args.base_altitude)
     problems = validate_schedule(schedule, limits, args.base_altitude)
     if problems:  # should never happen; refuse to write an unsafe schedule
         print("Generated schedule violates limits:\n  " + "\n  ".join(problems), file=sys.stderr)
@@ -307,7 +430,14 @@ def main(argv=None) -> int:
     with open(args.out, "w") as f:
         json.dump(schedule, f, indent=2)
     n_moves = sum(1 for m in schedule if m["primitive"] != "hover")
-    print(f"wrote {args.out}: {n_moves} moves, {len(rejected)} rejected", file=sys.stderr)
+    n_hovers = len(schedule) - n_moves
+    rejected = [r for r in skipped if r["kind"] == "rejected"]
+    n_absorbed = len(skipped) - len(rejected)
+    print(
+        f"wrote {args.out}: {n_moves} moves, {n_hovers} hovers, "
+        f"{n_absorbed} beats absorbed by stretched moves, {len(rejected)} rejected",
+        file=sys.stderr,
+    )
     for r in rejected:
         print(f"  rejected t={r['t']}s {r['primitive']}: {r['reason']}", file=sys.stderr)
     return 0
