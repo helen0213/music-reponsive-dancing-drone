@@ -1,0 +1,138 @@
+[
+  {
+    "t_start": 0.6,
+    "t_peak": 1.2,
+    "primitive": "bounce",
+    "params": {
+      "dz": 0.0611
+    },
+    "duration": 1.2
+  },
+  {
+    "t_start": 1.8,
+    "t_peak": 2.4,
+    "primitive": "bounce",
+    "params": {
+      "dz": -0.0611
+    },
+    "duration": 1.2
+  },
+  {
+    "t_start": 3.0,
+    "t_peak": 3.6,
+    "primitive": "bounce",
+    "params": {
+      "dz": 0.0611
+    },
+    "duration": 1.2
+  },
+  {
+    "t_start": 4.2,
+    "t_peak": 5.4,
+    "primitive": "side_step",
+    "params": {
+      "dy": 0.2445
+    },
+    "duration": 2.4
+  },
+  {
+    "t_start": 6.6,
+    "t_peak": 7.8,
+    "primitive": "side_step",
+    "params": {
+      "dy": -0.2445
+    },
+    "duration": 2.4
+  },
+  {
+    "t_start": 9.0,
+    "t_peak": 10.8,
+    "primitive": "bounce",
+    "params": {
+      "dz": -0.1023
+    },
+    "duration": 3.6
+  },
+  {
+    "t_start": 13.2,
+    "t_peak": 15.6,
+    "primitive": "circle",
+    "params": {
+      "radius": 0.1397,
+      "direction": 1
+    },
+    "duration": 4.8
+  },
+  {
+    "t_start": 18.0,
+    "t_peak": 19.2,
+    "primitive": "side_step",
+    "params": {
+      "dy": 0.2445
+    },
+    "duration": 2.4
+  },
+  {
+    "t_start": 20.4,
+    "t_peak": 21.6,
+    "primitive": "side_step",
+    "params": {
+      "dy": -0.2445
+    },
+    "duration": 2.4
+  },
+  {
+    "t_start": 22.8,
+    "t_peak": 24.0,
+    "primitive": "spin",
+    "params": {
+      "angle_deg": 112.9
+    },
+    "duration": 2.4
+  },
+  {
+    "t_start": 25.2,
+    "t_peak": 26.4,
+    "primitive": "spin",
+    "params": {
+      "angle_deg": 112.9
+    },
+    "duration": 2.4
+  },
+  {
+    "t_start": 27.6,
+    "t_peak": 28.8,
+    "primitive": "spin",
+    "params": {
+      "angle_deg": 112.9
+    },
+    "duration": 2.4
+  },
+  {
+    "t_start": 30.45,
+    "t_peak": 31.2,
+    "primitive": "bounce",
+    "params": {
+      "dz": 0.0955
+    },
+    "duration": 1.5
+  },
+  {
+    "t_start": 31.95,
+    "t_peak": 32.7,
+    "primitive": "bounce",
+    "params": {
+      "dz": -0.0955
+    },
+    "duration": 1.5
+  },
+  {
+    "t_start": 33.45,
+    "t_peak": 34.2,
+    "primitive": "bounce",
+    "params": {
+      "dz": 0.0955
+    },
+    "duration": 1.5
+  }
+]
