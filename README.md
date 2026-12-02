@@ -47,7 +47,8 @@ signal, and the safety node can still land the drone if the link drops.
 
 ## Status
 
-Work in progress. Items that depend on the Duckietown tutorials (setpoint
+Work in progress. Current team status, tasks and owners: [docs/STATUS.md](docs/STATUS.md).
+Items that depend on the Duckietown tutorials (setpoint
 topic/message, takeoff/land/arm services, simulator commands) are marked `TODO`
 in the code.
 
