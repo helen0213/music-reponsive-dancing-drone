@@ -1,0 +1,32 @@
+# Latency offsets for the show player (all milliseconds).
+#
+# PLACEHOLDER VALUES: every number in this file is a placeholder (0 = no
+# compensation) until Track A measures the real values and records them in the
+# parameter sheet (mission M8).
+#
+# Read by show_runner.player_logic.Latency.from_yaml (player_node loads
+# <config_path>/latency.yaml; without it the player uses all zeros).
+# Each command is sent early by:
+#   lead = link_ms + response_ms[primitive] - audio_output_ms
+#   send_time = t_start - lead
+# Missing keys (and primitives missing from response_ms) count as 0.
+
+# Delay between song-clock t=0 and what the audience hears (+ = sound is later).
+audio_output_ms: 0.0
+
+# Player -> drone command transport (topic / Wi-Fi), one way.
+link_ms: 0.0
+
+# Per primitive: command received -> visible motion starts.
+response_ms:
+  hover: 0.0
+  bounce: 0.0
+  side_step: 0.0
+  circle: 0.0
+  spin: 0.0
+  ascend: 0.0
+  descend: 0.0
+  translate: 0.0
+  yaw: 0.0
+  takeoff: 0.0
+  land: 0.0

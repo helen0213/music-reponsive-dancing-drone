@@ -1,0 +1,53 @@
+# Flight limits for the dancing drone.
+#
+# PLACEHOLDER VALUES: every number in this file is a placeholder (the code
+# defaults in drone_primitives/trajectory.py, Limits) until Track A measures
+# the real values and records them in the parameter sheet (mission M8).
+# Do not fly the physical drone on these numbers without checking them first.
+#
+# Read by:
+#   drone_primitives.trajectory.Limits.from_yaml / from_dict
+#     -> choreographer/generate.py (--limits), show_runner safety_node and
+#        drone_primitives primitives_node (config_path, see show.launch.py).
+# Missing keys fall back to the code defaults; unknown keys are ignored.
+
+# Box around the takeoff point the drone must stay inside (m, half sizes).
+geofence:
+  half_x_m: 1.0
+  half_y_m: 1.0
+
+# Allowed absolute height band during the show (m). Takeoff and land may cross
+# min_m on the way to/from the floor. The choreographer assumes the drone
+# hovers mid-band (here 1.0 m) unless --base-altitude is given.
+altitude:
+  min_m: 0.5
+  max_m: 1.5
+
+max_velocity_mps: 0.5    # peak xyz speed of any motion, m/s
+max_accel_mps2: 1.0      # peak xyz acceleration, m/s^2
+max_yaw_rate_dps: 90.0   # peak yaw rate, deg/s
+
+# safety_node watchdog: hover if no command/heartbeat arrives for this long,
+# then land hover_before_land_s later (a ROS parameter of safety_node).
+link_timeout_s: 0.5
+
+# Shortest duration (s) the drone can perform each primitive. The choreographer
+# stretches a move over 2, 4 or 8 beats when one beat is shorter than this.
+# Note: with the velocity / accel / yaw-rate limits above, the choreographer's
+# amplitude check is the stricter constraint for the patterns. At their minimum
+# amplitude they need at least ~1.09 s (bounce), ~1.54 s (side_step),
+# ~3.77 s (circle) and ~1.92 s (spin).
+min_duration_s:
+  # dance patterns (used by choreographer/generate.py)
+  bounce: 0.5
+  side_step: 0.8
+  circle: 2.0
+  spin: 1.0
+  # primitives
+  hover: 0.15      # = HOVER_S in generate.py, the shortest reversal hover
+  ascend: 0.8
+  descend: 0.8
+  translate: 1.0
+  yaw: 1.0
+  takeoff: 3.0     # safety_logic default takeoff duration
+  land: 2.0        # primitives_node never lands faster than 2 s
