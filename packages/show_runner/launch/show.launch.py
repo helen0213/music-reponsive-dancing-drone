@@ -4,7 +4,9 @@
 ros2 launch show_runner show.launch.py \
     schedule_path:=/path/to/schedule.json config_path:=/path/to/assets/config
 
-config_path is a DIRECTORY containing limits.yaml and latency.yaml.
+config_path is a DIRECTORY containing limits.yaml, latency.yaml and flight.yaml.
+primitives_node flies PX4 through MAVROS by default (backend:=mavros,
+flight_profile:=sim|physical); stop the LX altitude_pid_node first.
 Audio is not a parameter: the music is played externally (phone) and the
 laptop sends the start signal on show/start_at (or manually on show/start_in).
 """
@@ -28,6 +30,7 @@ def generate_launch_description():
     schedule_path = as_str("schedule_path")
     config_path = as_str("config_path")
     limits_file = PathJoinSubstitution([LaunchConfiguration("config_path"), "limits.yaml"])
+    flight_file = PathJoinSubstitution([LaunchConfiguration("config_path"), "flight.yaml"])
     hover_altitude = ParameterValue(LaunchConfiguration("hover_altitude"), value_type=float)
 
     return LaunchDescription(
@@ -46,6 +49,10 @@ def generate_launch_description():
             DeclareLaunchArgument("range_topic", default_value="/" + os.environ.get("VEHICLE_NAME", "dd24")
                                   + "/bottom_tof_driver_node/range"),
             DeclareLaunchArgument("log_dir", default_value="", description="Where the player writes its CSV log."),
+            DeclareLaunchArgument("backend", default_value="mavros",
+                                  description="primitives_node backend: mavros (fly PX4) or none (log only)."),
+            DeclareLaunchArgument("flight_profile", default_value="sim",
+                                  description="Section of <config_path>/flight.yaml: sim or physical."),
             Node(
                 package="show_runner",
                 executable="safety_node",
@@ -70,7 +77,10 @@ def generate_launch_description():
                 name="primitives_node",
                 output="screen",
                 emulate_tty=True,
-                parameters=[{"config_path": ParameterValue(limits_file, value_type=str), "hover_altitude": hover_altitude}],
+                parameters=[{"config_path": ParameterValue(limits_file, value_type=str), "hover_altitude": hover_altitude,
+                             "backend": as_str("backend"), "range_topic": as_str("range_topic"),
+                             "flight_config": ParameterValue(flight_file, value_type=str),
+                             "flight_profile": as_str("flight_profile")}],
             ),
             Node(
                 package="show_runner",

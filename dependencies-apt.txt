@@ -1,1 +1,4 @@
 # LIST YOUR APT PACKAGES HERE
+# MAVROS message/service types used by drone_primitives (mavros_backend.py).
+# ROS 2 distro of Duckietown "ente" = Jazzy.
+ros-jazzy-mavros-msgs
