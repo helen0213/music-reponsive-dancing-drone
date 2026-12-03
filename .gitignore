@@ -17,6 +17,7 @@ libraries/*
 logs/
 
 # python
+.venv/
 __pycache__/
 *.pyc
 .pytest_cache/

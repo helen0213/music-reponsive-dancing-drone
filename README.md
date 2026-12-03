@@ -40,9 +40,9 @@ signal, and the safety node can still land the drone if the link drops.
 | `libraries/music_tools` | Laptop-only tools: `analyze.py`, `sync_eval.py`, `listen_sync.py` (plain Python, not in the drone image; see its `requirements.txt`) |
 | `assets/config` | `limits.yaml`, `latency.yaml` |
 | `assets/schemas` | Example `features.json` / `schedule.json` |
-| `assets/music` | Place test clips here (no copyrighted audio) |
+| `assets/music` | Three WAV clips and their generated `*.features.json` analyses |
 | `launchers/` | `default.sh` (show), `analyze.sh`, `sim.sh` |
-| `tests/` | pytest unit tests |
+| `tests/` | pytest tests, Track B unittest checks, and playback validation scripts |
 | `dtproject/` | Duckietown project metadata |
 
 ## Status
@@ -54,6 +54,118 @@ in the code.
 ## Build and run
 
 See the Duckietown docs for `dts devel build` / `dts devel run`.
+
+## Track B: offline music analysis
+
+Track B describes the music for Track C's choreography generator. It runs in
+plain Python on the laptop and does not require ROS or the simulator. Three
+clips have been analyzed; both the recordings and their JSON results are
+included in `assets/music` so teammates can reproduce the analyses.
+Manual beat annotations and F-measure evaluation remain outstanding; the
+results below are automatic estimates, not verified musical ground truth.
+
+### Setup
+
+Open a terminal in the project's main folder, the one containing this README.
+Create a Python environment, activate it, and install the offline tools:
+
+```sh
+python3 -m venv .venv
+source .venv/bin/activate
+python -m pip install -r libraries/music_tools/requirements.txt
+```
+
+Activate it again with `source .venv/bin/activate` whenever you open a new
+terminal. In VS Code, select `.venv/bin/python` as the Python interpreter so
+the editor can find the installed packages too. The environment is ignored by
+Git; teammates should create their own from the requirements file.
+
+For audio decoder system dependencies, see the comments in
+`libraries/music_tools/requirements.txt`.
+
+### Analyze a clip
+
+Place WAV recordings in `assets/music`. Keep each recording alongside its
+generated JSON result so the analysis can be reproduced from the same audio.
+
+With the environment activated, run:
+
+```sh
+PYTHONPATH=libraries/music_tools python -m music_tools.analyze assets/music/heat_waves_clip.wav
+```
+
+This writes `assets/music/heat_waves_clip.features.json` beside the recording.
+To choose another output filename, add `-o path/to/results.json`.
+Running the command again replaces the output file.
+
+To regenerate the other two analyses:
+
+```sh
+PYTHONPATH=libraries/music_tools python -m music_tools.analyze assets/music/carrying_you_clip.wav
+PYTHONPATH=libraries/music_tools python -m music_tools.analyze assets/music/neon_clip.wav
+```
+
+The three WAV recordings are included with their results. The section tests
+below generate their own audio and do not need the recordings.
+
+### Current clip results
+
+| Recording | Duration | Detected beats | Median estimated BPM | Estimated sections |
+| --- | --- | --- | --- | --- |
+| `heat_waves_clip.wav` | 25 s | 67 | 161.5 | A: 0-25 s |
+| `carrying_you_clip.wav` | 25 s | 49 | 117.5 | A: 0-10.05 s; B: 10.05-19.57 s; C: 19.57-25 s |
+| `neon_clip.wav` | 24 s | 50 | 129.2 | A: 0-9.20 s; B: 9.20-24 s |
+
+Each result has the same filename stem and ends in `.features.json`. BPM in
+this table is the median of the file's `tempo_curve`; it is not a separate
+JSON field. Beat tracking can follow half or double the intended pulse, so
+listen-check the timing before using it to plan a performance.
+
+### What the JSON contains
+
+All timestamps are seconds from the beginning of the clip.
+
+| Field | Format | Meaning |
+| --- | --- | --- |
+| `beats` | `[time, ...]` | Estimated regular musical pulse |
+| `downbeats` | `[time, ...]` | Estimated bar starts; assumes four beats per bar |
+| `tempo_curve` | `[[time, bpm], ...]` | Tempo from successive beat gaps, smoothed where enough beats exist |
+| `onsets` | `[time, ...]` | Detected beginnings of sounds, including attacks between beats |
+| `rms` | `[[time, value], ...]` | Signal energy scaled to 0-1 using this clip's maximum; not absolute loudness |
+| `centroid` | `[[time, hz], ...]` | Spectral brightness; higher values indicate more high-frequency content |
+| `sections` | `[[start, end, label], ...]` | Estimated passages labelled A, B or C; similar passages may reuse a label |
+
+The analyzer converts audio to mono at 22,050 samples per second and advances
+by 512 samples between analysis frames. RMS and centroid output is reduced to
+roughly 20 points per second to keep JSON files small.
+
+Section detection compares average sound texture (MFCCs) and log energy in
+1.5-second windows on either side of a candidate change. It smooths brief
+fluctuations, selects sufficiently strong changes, and keeps each section at
+least four seconds long. Clips of eight seconds or less remain one section.
+Similar passages share a label, adjacent passages with the same label are
+merged, and there are at most three distinct labels. The number of passages
+is not fixed by clip length. Thresholds are heuristic: labels do not identify
+verses, choruses, instruments, or guaranteed movement choices.
+
+Track C reads these results and chooses movements. Improving section detection
+can change its choices without changing its code, but does not guarantee
+circles or spins. Clip duration is calculated internally and available as the
+last section's end time; there is currently no dedicated duration field.
+
+### Validate Track B
+
+With the environment activated, run the ten section detection tests:
+
+```sh
+PYTHONPATH=libraries/music_tools python -m unittest discover -s tests -p test_music_sections.py -v
+```
+
+They cover steady tones, silence, stationary noise, recurring passages,
+three distinct textures, sustained energy changes, regular beats, brief
+accents, minimum section lengths, short clips, overall volume changes, and
+the three-label limit. These are synthetic signal checks; they do not replace
+manual beat accuracy or real-song section evaluation.
 
 
 ## Part D playback and measurement

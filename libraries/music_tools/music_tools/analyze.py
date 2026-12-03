@@ -12,8 +12,9 @@ Output (see assets/schemas/features.example.json); all times in seconds:
     onsets       onset times
     rms          [[t, 0-1], ...] RMS energy normalized by the clip's maximum
     centroid     [[t, Hz], ...] spectral centroid
-    sections     [[start, end, "A"], ...] structural segments (agglomerative
-                 clustering of MFCCs); similar segments share a label
+    sections     [[start, end, "A"], ...] estimated sections from sustained
+                 changes in sound texture and energy; similar sections share
+                 a label (up to three labels; not verse/chorus identification)
 """
 
 from __future__ import annotations
@@ -29,7 +30,10 @@ SR = 22050
 HOP = 512
 SERIES_HZ = 20.0  # sample rate of the rms / centroid curves
 MAX_LABELS = 3
-MIN_SECTION_S = 4.0  # shorter segments are merged into the previous one
+MIN_SECTION_S = 4.0
+SECTION_WINDOW_S = 1.5  # compare this much audio on each side of a possible change
+SECTION_CHANGE = 0.65  # minimum contrast in the scaled texture / energy features
+SECTION_SIMILARITY = SECTION_CHANGE / 2  # whole-passage averages dilute local changes
 
 
 def _decimate(times: np.ndarray, values: np.ndarray, hz: float) -> list:
@@ -37,42 +41,90 @@ def _decimate(times: np.ndarray, values: np.ndarray, hz: float) -> list:
     return [[round(float(t), 4), round(float(v), 4)] for t, v in zip(times[::step], values[::step])]
 
 
-def _sections(y: np.ndarray, sr: int, duration: float) -> list:
+def _sections(y: np.ndarray, sr: float, duration: float) -> list:
     import librosa
-    from scipy.cluster.hierarchy import fcluster, linkage
+    from scipy.cluster.hierarchy import cut_tree, fcluster, linkage  # type: ignore[import-untyped]
+    from scipy.ndimage import uniform_filter1d  # type: ignore[import-untyped]
+    from scipy.signal import find_peaks  # type: ignore[import-untyped]
 
-    mfcc = librosa.feature.mfcc(y=y, sr=sr, hop_length=HOP, n_mfcc=13)
-    mfcc = (mfcc - mfcc.mean(axis=1, keepdims=True)) / (mfcc.std(axis=1, keepdims=True) + 1e-9)
-    n_frames = mfcc.shape[1]
-    k = int(np.clip(round(duration / 10.0), 2, 6))
-    k = min(k, n_frames)
-    bounds = librosa.segment.agglomerative(mfcc, k)
-    edges = list(bounds) + [n_frames]
+    single = [[0.0, round(float(duration), 4), "A"]]
+    if duration <= 2 * MIN_SECTION_S:
+        return single
+
+    # Separate texture from loudness: MFCC 0 largely tracks energy, so use
+    # coefficients 1..12 for texture and log RMS for energy. Scale floors stop
+    # tiny fluctuations in steady audio from becoming large apparent changes.
+    mfcc = librosa.feature.mfcc(y=y, sr=sr, hop_length=HOP, n_mfcc=13)[1:]
+    rms = librosa.feature.rms(y=y, hop_length=HOP)[0]
+    if rms.max() <= 1e-6:
+        return single
+    texture = (mfcc - mfcc.mean(axis=1, keepdims=True)) / np.maximum(
+        mfcc.std(axis=1, keepdims=True), 5.0
+    )
+    texture /= np.sqrt(len(texture))  # equal weight for texture and energy
+    energy_db = 20.0 * np.log10(np.maximum(rms, 1e-6))
+    energy = (energy_db - energy_db.mean()) / max(float(energy_db.std()), 6.0)
+    features = np.vstack([texture, energy])
+    n_frames = features.shape[1]
+    window = max(1, int(round(SECTION_WINDOW_S * sr / HOP)))
+
+    # Contrast between adjacent windows detects a sustained change rather
+    # than requiring a fixed number of sections based on the clip's length.
+    sums = np.pad(np.cumsum(features, axis=1), ((0, 0), (1, 0)))
+    left = (sums[:, window:n_frames - window] - sums[:, :n_frames - 2 * window]) / window
+    right = (sums[:, 2 * window:n_frames] - sums[:, window:n_frames - window]) / window
+    novelty = np.zeros(n_frames)
+    novelty[window:-window] = np.linalg.norm(right - left, axis=0) / np.sqrt(2.0)
+    novelty = uniform_filter1d(novelty, size=max(1, int(round(0.25 * sr / HOP))))
+
+    min_frames = int(np.ceil(MIN_SECTION_S * sr / HOP))
+    last_boundary = int(np.floor((duration - MIN_SECTION_S) * sr / HOP))
+    interior = novelty[min_frames:last_boundary + 1]
+    if not len(interior):
+        return single
+    median = float(np.median(interior))
+    spread = float(np.median(np.abs(interior - median)))
+    candidates, _ = find_peaks(
+        novelty,
+        height=max(SECTION_CHANGE, median + 2 * spread),
+        prominence=max(0.2, 2 * spread),
+    )
+    # Keep the strongest eligible changes first. Filtering real peaks before
+    # enforcing spacing avoids creating a cut exactly at the four-second edge.
+    kept: list[int] = []
+    for frame in sorted(candidates.tolist(), key=lambda i: float(novelty[i]), reverse=True):
+        if min_frames <= frame <= last_boundary and all(abs(frame - other) >= min_frames for other in kept):
+            kept.append(frame)
+    bounds = np.array(sorted(kept), dtype=int)
+    edges = [0, *bounds.tolist(), n_frames]
     edge_t = librosa.frames_to_time(edges, sr=sr, hop_length=HOP)
     edge_t[-1] = duration
-    # drop boundaries that would create segments shorter than MIN_SECTION_S
-    keep = [0]
-    for i in range(1, len(edges) - 1):
-        if edge_t[i] - edge_t[keep[-1]] >= MIN_SECTION_S and duration - edge_t[i] >= MIN_SECTION_S:
-            keep.append(i)
-    keep.append(len(edges) - 1)
-    edges = [edges[i] for i in keep]
-    edge_t = edge_t[keep]
-    means = np.array([mfcc[:, a:b].mean(axis=1) for a, b in zip(edges[:-1], edges[1:])])
+
+    # Repeated passages can share a label (A, B, A). A distance threshold
+    # avoids inventing different labels for nearly identical passages.
+    means = np.array([features[:, a:b].mean(axis=1) for a, b in zip(edges[:-1], edges[1:])]) / np.sqrt(2.0)
     if len(means) > 1:
-        raw = fcluster(linkage(means, "average"), t=min(MAX_LABELS, len(means)), criterion="maxclust")
+        tree = linkage(means, "average")
+        raw = fcluster(tree, t=SECTION_SIMILARITY, criterion="distance")
+        if len(np.unique(raw)) > MAX_LABELS:
+            raw = cut_tree(tree, n_clusters=[MAX_LABELS]).ravel()
     else:
         raw = np.array([1])
-    names, out = {}, []
+    names: dict[int, str] = {}
+    out: list = []
     for (start, end), r in zip(zip(edge_t[:-1], edge_t[1:]), raw):
         names.setdefault(int(r), chr(ord("A") + len(names)))
-        out.append([round(float(start), 4), round(float(end), 4), names[int(r)]])
+        label = names[int(r)]
+        if out and out[-1][2] == label:
+            out[-1][1] = round(float(end), 4)
+        else:
+            out.append([round(float(start), 4), round(float(end), 4), label])
     return out
 
 
 def analyze(path) -> dict:
     import librosa
-    from scipy.signal import medfilt
+    from scipy.signal import medfilt  # type: ignore[import-untyped]
 
     y, sr = librosa.load(str(path), sr=SR, mono=True)
     duration = len(y) / sr
