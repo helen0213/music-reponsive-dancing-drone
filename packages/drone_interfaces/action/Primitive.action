@@ -1,0 +1,22 @@
+# Execute one movement primitive on primitives_node.
+# Server names: primitives/<name>, e.g. primitives/ascend, primitives/yaw.
+
+# Goal
+string params_json   # primitive parameters as JSON, e.g. '{"dz": 0.2}' ("" = defaults)
+float64 duration     # s; <= 0 = default (takeoff/land only)
+---
+# Result
+bool success
+string message
+float64 duration_s           # how long it actually ran (after any limit stretching)
+float64 final_error_z        # m, commanded minus measured altitude at the end (NaN without a backend)
+float64 final_error_yaw_deg  # deg (NaN without a backend)
+---
+# Feedback
+string state         # queued | running
+float64 progress     # 0..1
+float64 elapsed_s
+float64 z_ref
+float64 z            # measured (NaN without a backend)
+float64 yaw_ref_deg  # relative to the takeoff heading
+float64 yaw_deg
