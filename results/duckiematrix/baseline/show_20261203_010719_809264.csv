@@ -1,0 +1,23 @@
+wall_time_s,song_time_s,event,primitive,beat_s,detail
+1796260039.8094,,node_start,,,/tmp/part-d.iQat349n/logs/show_20261203_010719_809264.csv
+1796260039.8193,,takeoff,takeoff,,
+1796260039.8668,,motion:motion_start,takeoff,,"{""event"": ""motion_start"", ""primitive"": ""takeoff"", ""wall_time_s"": 1796260039.8664112, ""duration_s"": 10.0}"
+1796260049.9142,,motion:motion_end,takeoff,,"{""event"": ""motion_end"", ""primitive"": ""takeoff"", ""wall_time_s"": 1796260049.913752, ""duration_s"": 10.0}"
+1796260050.9539,-1.0000,start,,,song t=0 in 1.000s (wall 1796260051.9539)
+1796260050.9539,-1.0000,beat_target,bounce,2.0000,
+1796260050.9539,-1.0000,beat_target,bounce,6.0000,
+1796260050.9539,-1.0000,beat_target,bounce,10.0000,
+1796260052.9629,1.0090,cmd_sent,bounce,2.0000,planned_send=1.0000 t_start=1.0000 late_ms=9.0
+1796260053.0161,1.0622,motion:motion_start,bounce,,"{""event"": ""motion_start"", ""primitive"": ""bounce"", ""wall_time_s"": 1796260053.0158513, ""duration_s"": 2.0}"
+1796260055.0149,3.0610,motion:motion_end,bounce,,"{""event"": ""motion_end"", ""primitive"": ""bounce"", ""wall_time_s"": 1796260055.0140693, ""duration_s"": 2.0}"
+1796260056.9621,5.0083,cmd_sent,bounce,6.0000,planned_send=5.0000 t_start=5.0000 late_ms=8.2
+1796260057.0164,5.0625,motion:motion_start,bounce,,"{""event"": ""motion_start"", ""primitive"": ""bounce"", ""wall_time_s"": 1796260057.016125, ""duration_s"": 2.0}"
+1796260059.0143,7.0604,motion:motion_end,bounce,,"{""event"": ""motion_end"", ""primitive"": ""bounce"", ""wall_time_s"": 1796260059.0138803, ""duration_s"": 2.0}"
+1796260060.9618,9.0079,cmd_sent,bounce,10.0000,planned_send=9.0000 t_start=9.0000 late_ms=7.8
+1796260061.0168,9.0629,motion:motion_start,bounce,,"{""event"": ""motion_start"", ""primitive"": ""bounce"", ""wall_time_s"": 1796260061.0165212, ""duration_s"": 2.0}"
+1796260063.0651,11.1112,motion:motion_end,bounce,,"{""event"": ""motion_end"", ""primitive"": ""bounce"", ""wall_time_s"": 1796260063.0647707, ""duration_s"": 2.0}"
+1796260063.9615,12.0076,show_end,,,
+1796260063.9615,12.0076,land,land,,
+1796260063.9663,12.0125,motion:motion_start,land,,"{""event"": ""motion_start"", ""primitive"": ""land"", ""wall_time_s"": 1796260063.9660158, ""duration_s"": 3.75}"
+1796260067.7149,15.7610,motion:motion_end,land,,"{""event"": ""motion_end"", ""primitive"": ""land"", ""wall_time_s"": 1796260067.714304, ""duration_s"": 3.75}"
+1796260067.7225,15.7686,node_stop,,,

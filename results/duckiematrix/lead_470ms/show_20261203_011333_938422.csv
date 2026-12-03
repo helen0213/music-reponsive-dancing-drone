@@ -1,0 +1,24 @@
+wall_time_s,song_time_s,event,primitive,beat_s,detail
+1796260413.9386,,node_start,,,/tmp/part-d.MM44ex1b/logs/show_20261203_011333_938422.csv
+1796260413.9441,,trial_config,,,bounce_lead_ms=470
+1796260413.9480,,takeoff,takeoff,,
+1796260413.9963,,motion:motion_start,takeoff,,"{""event"": ""motion_start"", ""primitive"": ""takeoff"", ""wall_time_s"": 1796260413.9959216, ""duration_s"": 10.0}"
+1796260423.9957,,motion:motion_end,takeoff,,"{""event"": ""motion_end"", ""primitive"": ""takeoff"", ""wall_time_s"": 1796260423.995245, ""duration_s"": 10.0}"
+1796260424.9791,-1.0000,start,,,song t=0 in 1.000s (wall 1796260425.9791)
+1796260424.9791,-1.0000,beat_target,bounce,2.0000,
+1796260424.9791,-1.0000,beat_target,bounce,6.0000,
+1796260424.9791,-1.0000,beat_target,bounce,10.0000,
+1796260426.5114,0.5324,cmd_sent,bounce,2.0000,planned_send=0.5300 t_start=1.0000 late_ms=2.3
+1796260426.5461,0.5671,motion:motion_start,bounce,,"{""event"": ""motion_start"", ""primitive"": ""bounce"", ""wall_time_s"": 1796260426.5458598, ""duration_s"": 2.0}"
+1796260428.5471,2.5680,motion:motion_end,bounce,,"{""event"": ""motion_end"", ""primitive"": ""bounce"", ""wall_time_s"": 1796260428.546692, ""duration_s"": 2.0}"
+1796260430.5112,4.5322,cmd_sent,bounce,6.0000,planned_send=4.5300 t_start=5.0000 late_ms=2.1
+1796260430.5475,4.5684,motion:motion_start,bounce,,"{""event"": ""motion_start"", ""primitive"": ""bounce"", ""wall_time_s"": 1796260430.5472403, ""duration_s"": 2.0}"
+1796260432.5462,6.5671,motion:motion_end,bounce,,"{""event"": ""motion_end"", ""primitive"": ""bounce"", ""wall_time_s"": 1796260432.5458074, ""duration_s"": 2.0}"
+1796260434.5111,8.5321,cmd_sent,bounce,10.0000,planned_send=8.5300 t_start=9.0000 late_ms=2.0
+1796260434.5492,8.5701,motion:motion_start,bounce,,"{""event"": ""motion_start"", ""primitive"": ""bounce"", ""wall_time_s"": 1796260434.5489311, ""duration_s"": 2.0}"
+1796260436.5968,10.6177,motion:motion_end,bounce,,"{""event"": ""motion_end"", ""primitive"": ""bounce"", ""wall_time_s"": 1796260436.596481, ""duration_s"": 2.0}"
+1796260437.9818,12.0027,show_end,,,
+1796260437.9818,12.0028,land,land,,
+1796260437.9966,12.0175,motion:motion_start,land,,"{""event"": ""motion_start"", ""primitive"": ""land"", ""wall_time_s"": 1796260437.9962673, ""duration_s"": 3.75}"
+1796260441.7467,15.7676,motion:motion_end,land,,"{""event"": ""motion_end"", ""primitive"": ""land"", ""wall_time_s"": 1796260441.7461843, ""duration_s"": 3.75}"
+1796260441.7530,15.7739,node_stop,,,

@@ -129,3 +129,36 @@ The model publishes only on `/show/model_range`. In Duckiematrix, launch with
 `range_topic:=/piddemo/bottom_tof_driver_node/range`. End-to-end Duckiematrix
 playback also requires Track A's primitive executor to drive the virtual flight
 controller. Its current `send_setpoint` method is a stub.
+
+### Duckiematrix vertical playback checkpoint
+
+On macOS the command below locates the running PID workbench, copies the test
+into it, and retrieves the resulting logs. It also works directly inside the
+**piddemo virtual workbench** with this checkout mounted. Start the
+altitude lab's PID node with its verified virtual gains and bottom ToF topic.
+Leave the controller idle and run the following from this repository in the
+same sourced ROS environment (NumPy, PyYAML and SciPy required):
+
+```sh
+python3 tests/duckiematrix_playback.py --out logs/duckiematrix
+```
+
+The runner starts the production player, safety node and a vertical primitive
+executor in one ROS executor. Commands and range measurements travel over ROS
+topics. During the three-bounce fixture the executor updates the external PID's
+`setpoint_z` parameter. The runner waits for measured hover and touchdown and
+evaluates the player CSV against `/piddemo/bottom_tof_driver_node/range`.
+Each run writes separate event, range and metrics files. The printed hit rate
+is the observed result, including any missed peaks.
+
+The two recorded runs used the same three-bounce schedule and a 10 s takeoff.
+With zero compensation, the three measured apexes arrived 514, 444 and 444 ms
+late, outside the evaluator's 300 ms matching window. Advancing the bounce
+commands by 470 ms brought the offsets to +31.3, +14.2 and +66.5 ms. All three
+fell within the 100 ms hit tolerance. This comparison covers one simulated
+run per setting.
+
+| Bounce lead | Hits | Recorded events, bottom ToF and evaluator output |
+| --- | --- | --- |
+| 0 ms | 0/3 | [Baseline run](results/duckiematrix/baseline/) |
+| 470 ms | 3/3 | [Compensated run](results/duckiematrix/lead_470ms/) |

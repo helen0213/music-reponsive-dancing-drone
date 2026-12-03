@@ -44,6 +44,7 @@ class PlayerNode(Node):
         self.declare_parameter("schedule_path", "")
         self.declare_parameter("config_path", "")  # directory holding limits.yaml and latency.yaml
         self.declare_parameter("log_dir", "")
+        self.declare_parameter("takeoff_duration_s", 3.0)
         self.declare_parameter("heartbeat_rate", 10.0)
         self.declare_parameter("tick_rate", 100.0)
         self.declare_parameter("end_pad_s", 1.0)  # wait after the last move before landing
@@ -130,7 +131,8 @@ class PlayerNode(Node):
         self.pub_cmd.publish(m)
 
     def _on_takeoff(self, _msg):
-        self._publish({"type": "move", "primitive": "takeoff"})
+        self._publish({"type": "move", "primitive": "takeoff",
+                       "duration": self.get_parameter("takeoff_duration_s").value})
         self.heartbeat_on = True
         self._log("takeoff", "takeoff")
 

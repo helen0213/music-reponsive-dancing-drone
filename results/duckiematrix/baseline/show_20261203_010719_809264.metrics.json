@@ -1,0 +1,22 @@
+{
+  "n_beats": 3,
+  "n_matched": 0,
+  "mean_offset_ms": null,
+  "mean_abs_error_ms": null,
+  "std_ms": null,
+  "hit_rate": 0.0,
+  "per_move": [
+    {
+      "beat_s": 2.0,
+      "offset_ms": null
+    },
+    {
+      "beat_s": 6.0,
+      "offset_ms": null
+    },
+    {
+      "beat_s": 10.0,
+      "offset_ms": null
+    }
+  ]
+}
