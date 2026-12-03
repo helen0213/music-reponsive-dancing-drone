@@ -15,7 +15,10 @@ beats = []
 beats += [round(0.6 + 0.6 * k, 4) for k in range(16)]  # A  verse   100 bpm: 0.6 .. 9.6
 beats += [round(10.8 + 1.2 * k, 4) for k in range(7)]  # B  breakdown 50 bpm (half time): 10.8 .. 18.0
 beats += [round(18.6 + 0.6 * k, 4) for k in range(21)]  # C  chorus  100 bpm: 18.6 .. 30.6
-beats += [round(31.2 + 0.375 * k, 4) for k in range(13)]  # A' outro 160 bpm: 31.2 .. 35.7
+# A' outro 150 bpm: 31.2 .. 36.0. Not 160 bpm: its 4-beat slot (4 x 0.375 s) is
+# exactly limits.yaml's bounce min_duration_s (1.5 s), so +-10 ms beat jitter
+# flipped the outro bounces between 4- and 8-beat stretches. 4 x 0.4 = 1.6 s.
+beats += [round(31.2 + 0.4 * k, 4) for k in range(13)]
 beats_a = np.array(beats)
 assert np.all(np.diff(beats_a) > 0), "beats must be strictly increasing"
 

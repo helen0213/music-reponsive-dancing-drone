@@ -1,9 +1,11 @@
 # Flight limits for the dancing drone.
 #
-# PLACEHOLDER VALUES: every number in this file is a placeholder (the code
-# defaults in drone_primitives/trajectory.py, Limits) until Track A measures
-# the real values and records them in the parameter sheet (mission M8).
-# Do not fly the physical drone on these numbers without checking them first.
+# min_duration_s for bounce and yaw is MEASURED in the Duckiematrix sim
+# (duration sweep, results/primitives/duckiematrix/parameter_sheet.md and
+# notes.md); re-measure on the physical drone. Every other number is still a
+# placeholder (the code defaults in drone_primitives/trajectory.py, Limits)
+# until Track A measures it. Do not fly the physical drone on these numbers
+# without checking them first.
 #
 # Read by:
 #   drone_primitives.trajectory.Limits.from_yaml / from_dict
@@ -34,12 +36,13 @@ link_timeout_s: 0.5
 # Shortest duration (s) the drone can perform each primitive. The choreographer
 # stretches a move over 2, 4 or 8 beats when one beat is shorter than this.
 # Note: with the velocity / accel / yaw-rate limits above, the choreographer's
-# amplitude check is the stricter constraint for the patterns. At their minimum
-# amplitude they need at least ~1.09 s (bounce), ~1.54 s (side_step),
-# ~3.77 s (circle) and ~1.92 s (spin).
+# amplitude check is the stricter constraint for side_step, circle and spin
+# (bounce: the measured 1.5 s is stricter). At their minimum amplitude they
+# need at least ~1.09 s (bounce), ~1.54 s (side_step), ~3.77 s (circle) and
+# ~1.92 s (spin).
 min_duration_s:
   # dance patterns (used by choreographer/generate.py)
-  bounce: 0.5
+  bounce: 1.5  # measured: Duckiematrix sim sweep, see results/primitives/duckiematrix
   side_step: 0.8
   circle: 2.0
   spin: 1.0
@@ -48,6 +51,6 @@ min_duration_s:
   ascend: 0.8
   descend: 0.8
   translate: 1.0
-  yaw: 1.0
+  yaw: 1.5  # measured: Duckiematrix sim sweep, see results/primitives/duckiematrix
   takeoff: 3.0     # safety_logic default takeoff duration
   land: 2.0        # primitives_node never lands faster than 2 s

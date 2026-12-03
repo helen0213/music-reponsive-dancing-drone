@@ -551,6 +551,101 @@ def test_overlap_and_hover_reasons_are_distinct():
 
 
 # --------------------------------------------------------------------------- #
+# End of song (song_end = last section's end, else last beat + median gap)
+# --------------------------------------------------------------------------- #
+def _ends(schedule):
+    return [m["t_start"] + m["duration"] for m in schedule]
+
+
+def test_song_end_is_last_section_end_else_last_beat_plus_median_gap():
+    assert gen.song_end_of(make_features([1.0, 1.5], sections=[[0.0, 1.0, "A"], [1.0, 7.25, "B"]])) == 7.25
+    assert gen.song_end_of({"beats": [1.0, 1.5, 2.0, 2.0, 4.0]}) == pytest.approx(4.5)  # gaps 0.5, 0.5, 2.0 (0 ignored)
+    assert gen.song_end_of({"beats": [3.0]}) == 3.0
+    assert gen.song_end_of({}) is None
+
+
+def test_move_past_end_of_song_is_rejected_with_reason():
+    """The song ends 0.1 s after beat 5.0: that beat's 1-beat move would end at
+    5.25 s and every longer stretch later still, so beats 5.0 .. 6.0 are
+    rejected as past the end of the song. With a long last section they dance."""
+    beats = beat_grid(1.0, 6.0, 0.5)
+    limits = loose_limits()
+    features = make_features(beats, sections=[[0.0, 5.1, "A"]])
+    schedule, skipped = generate_schedule(features, limits)
+    rejected = kind(skipped, "rejected")
+    assert [r["t"] for r in rejected] == [5.0, 5.5, 6.0]
+    assert all("past end of song" in r["reason"] for r in rejected), rejected
+    assert max(_ends(schedule)) <= 5.1 + 1e-9
+    assert [m["t_peak"] for m in moves(schedule)] == beat_grid(1.0, 4.5, 0.5)
+    assert_schedule_ok(schedule, skipped, features, limits)
+
+    long_song = make_features(beats, sections=[[0.0, 60.0, "A"]])
+    schedule, skipped = generate_schedule(long_song, limits)
+    assert kind(skipped, "rejected") == [] and moves(schedule)[-1]["t_peak"] == 6.0
+
+
+def test_move_overrunning_end_of_song_by_less_than_slack_is_shortened():
+    """The last beat's 1-beat move would end 10 ms after the song (inside
+    OVERLAP_SLACK_S): it is trimmed symmetrically to end exactly on song_end."""
+    song_end = 6.25 - 0.01
+    features = make_features(beat_grid(1.0, 6.0, 0.5), sections=[[0.0, song_end, "A"]])
+    limits = loose_limits()
+    schedule, skipped = generate_schedule(features, limits)
+    last = moves(schedule)[-1]
+    assert last["t_peak"] == 6.0 and kind(skipped, "rejected") == []
+    assert last["t_start"] + last["duration"] == pytest.approx(song_end, abs=EPS)
+    assert last["duration"] == pytest.approx(0.5 - 0.02, abs=EPS)
+    assert validate_schedule(schedule, limits, song_end=song_end) == []
+    assert_schedule_ok(schedule, skipped, features, limits)
+
+
+def test_song_without_sections_ends_one_median_gap_after_last_beat():
+    """No sections: the song ends at last beat + median gap (7.0 + 0.5). The
+    last beat comes 2 s after the previous one, so its mirrored 1-beat slot
+    would run to 8.0 s; it is rejected instead of dancing past the end."""
+    beats = beat_grid(1.0, 5.0, 0.5) + [7.0]
+    features = {"beats": beats}
+    limits = loose_limits()
+    schedule, skipped = generate_schedule(features, limits)
+    assert gen.song_end_of(features) == pytest.approx(7.5)
+    assert [r["t"] for r in kind(skipped, "rejected")] == [7.0]
+    assert "past end of song" in kind(skipped, "rejected")[0]["reason"]
+    assert max(_ends(schedule)) <= 7.5 + 1e-9
+    assert_schedule_ok(schedule, skipped, make_features(beats, sections=[[0.0, 7.5, "A"]]), limits)
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        "assets/schemas/features.example.json",
+        "assets/music/heat_waves_clip.features.json",
+        "assets/music/carrying_you_clip.features.json",
+        "assets/music/neon_clip.features.json",
+    ],
+)
+def test_nothing_ends_after_song_end_on_example_and_real_clips(path):
+    features_path = REPO_ROOT / path
+    if not features_path.exists():
+        pytest.skip(f"{path} not created yet")
+    features = json.loads(features_path.read_text())
+    limits = Limits.from_yaml(REPO_ROOT / "assets" / "config" / "limits.yaml")
+    song_end = gen.song_end_of(features)
+    assert song_end == features["sections"][-1][1]
+    schedule, skipped = generate_schedule(features, limits, 1.0)
+    assert moves(schedule)
+    assert max(_ends(schedule)) <= song_end + 1e-9
+    assert validate_schedule(schedule, limits, 1.0, song_end) == []
+
+
+def test_validate_flags_entries_past_song_end():
+    sched, limits = _valid_schedule(), realistic_limits()  # last entry ends at 6.5 s
+    assert validate_schedule(sched, limits) == []  # no song_end: check skipped (old signature)
+    assert validate_schedule(sched, limits, song_end=6.5) == []
+    problems = validate_schedule(sched, limits, song_end=6.0)
+    assert len(problems) == 1 and "past end of song" in problems[0] and problems[0].startswith("#3 ")
+
+
+# --------------------------------------------------------------------------- #
 # Reversal hover (end direction of one move vs start direction of the next)
 # --------------------------------------------------------------------------- #
 def _m(prim, params, dur=1.0):

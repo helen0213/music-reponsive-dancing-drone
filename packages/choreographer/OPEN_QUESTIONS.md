@@ -15,11 +15,17 @@ Line numbers in the "To decide" table refer to the 2026-12-01 version of `choreo
 | 10b | Weak spot "bounce sign only flips when a bounce is placed" fixed: a dip that fails only the altitude band is retried as an up-bounce (with a reversal hover, all normal checks), and the next bounce tries a dip again; normal-altitude output unchanged. |
 | 11 | Spins keep one direction within a section and flip only when the accent falls in a different section (occurrence, not label) than the previous spin; only that pair gets a hover. |
 
+## Resolved (2026-12-03, Track C decisions)
+
+| # | Resolution |
+| --- | --- |
+| 5 | `song_end_of(features)` = `sections[-1][1]` (Track B), else last beat + median beat gap; a move ending up to `OVERLAP_SLACK_S` past it is trimmed to end on it, a longer overrun is rejected "past end of song" (only the last beat's 1-beat slot can reach past the last beat). `validate_schedule(..., song_end=)` flags it; the CLI passes it. Real clips: same schedules, heat_waves' last beat now says "past end of song". |
+| 16 | `limits.yaml` `min_duration_s` bounce 1.5 s, yaw 1.5 s (marked measured). Jitter failures were the example outro (160 bpm): a 4-beat slot was exactly 1.5 s, and the accent rule's shorter half-slot makes any jitter shrink it below min, so moves fell back to 8 beats. Outro moved to 150 bpm (4 beats = 1.6 s) in `build_features_example.py`; example 15 → 14 moves (5/5/1/3), real clips unchanged. |
+
 ## To decide (Track C)
 
 | # | Issue | Evidence | Proposed fix |
 | --- | --- | --- | --- |
-| 5 | No end-of-song check (l. 242) | A move can run past the end of the audio | Needs the clip length in features.json (contract change with Track B) |
 | 6 | Leaving the geofence or altitude band rejects the move, but kinematic limits scale it down | Inconsistent handling | Scale down for the envelope too? |
 | 7 | Beats outside every section use the last section's palette | Edge case | Use the nearest section |
 | 8 | The centroid median includes silence | Quiet intro or outro skews the bass/treble split | Compute the median over beats only |
@@ -30,8 +36,30 @@ Line numbers in the "To decide" table refer to the 2026-12-01 version of `choreo
   - Knock-on after #10: in the example the bounce at 13.2 s then fit as a 1-beat move (no hover needed), so beat 14.4 could only start a 4-beat circle (3.6 s, too fast; needs ~3.8 s) and the example lost its only circle. Worked around in the example data (2026-12-02): `build_features_example.py` starts the breakdown's treble pads one beat earlier (12.75–17.0 s instead of 13.95–18.2 s, same length, median unchanged).
 - **Greedy placement can still starve circles on real songs**: a short move that fits on the current beat can take the only slot long enough for a circle (~3.8 s under limits.yaml). Possible future fix: lookahead (prefer the longer stretch when it lets a circle fit).
 - **Move type is read at the accent beat**, so the beats a stretch absorbs can belong to a different bass/treble run or section.
-- `limits.yaml` comment still says the choreographer stretches "over 2 or 4 beats" (now 2, 4 or 8); owner of that file to update.
+
+## Real clips (2026-12-03, Track B's 3 analyzed songs)
+
+All three produce valid schedules (`validate_schedule` passes) under the placeholder limits (unchanged with the measured bounce / yaw minimums of #16, 2026-12-03).
+
+| Clip | BPM | Sections | Moves | bounce / side_step / circle / spin | Rejected |
+| --- | --- | --- | --- | --- | --- |
+| heat_waves | 161.5 | 1 (A) | 8 | 8 / 0 / 0 / 0 | 3 (end of song) |
+| carrying_you | 117.5 | 3 (A, B, C) | 12 | 7 / 4 / 0 / 1 | 1 (end of song) |
+| neon | 129.2 | 2 (A, B) | 10 | 8 / 2 / 0 / 0 | 2 (circles near the end) |
+
+- **12. Low variety on real songs:** 23 of 30 moves are bounces, no circles at all. Causes: greedy placement starves circles (confirmed: neon's circle at 20.7 s needed 2.0 s but got 1.86 s over 4 beats, and 8 beats ran out of song), the first palette entry is bounce for two of four palettes, and the placeholder limits make circle/spin need long slots. Options: lookahead placement; palette order that puts bounce in fewer pairs; retune after Track A's real limits.
+- **13. One-section songs get one palette:** heat_waves is detected as a single section, so the whole song only chooses between bounce and side_step. Option: rotate palettes every N downbeats (uses the unused `downbeats`, #9) when a section is long.
+- **14. Fast songs give few, long moves:** at 161.5 bpm the moves stretch to ~3 s (8 beats), only 8 moves in 25 s. Track B warns beat tracking can lock to double tempo; if the real pulse is ~81 bpm this is expected. Listen-check before tuning.
+- **15. Reject reason label (unverified):** heat_waves reports `bounce: too short ... (as side_step)`; check whether the primitive or the suffix is mislabelled.
+
+## Track A parameter sheet (2026-12-03)
+
+- ~~**16. Adopt the measured minimum durations**~~ resolved 2026-12-03 (see Resolved table). Still open: the strict pass rule gives bounce 3.0 s (2 of 10 runs at 2.0 s overshot); we use the 1.5 s sweep value.
+- **17. Spin minimum duration unknown:** spin was only flown at 4 s (10/10 pass, no sweep); our placeholder is 1.0 s and real-clip spins run ~2 s.
+- **18. Horizontal moves can't be checked in sim:** side_step and circle fly open loop and are not scored. Variety fixes (#12) that add circles add moves nobody can verify yet.
+- **19. Bounce overshoot ~15 %:** the energy → size mapping could keep a margin to the altitude band (e.g. check `base + 1.25 × dz`).
 
 ## Smaller
+- ~~`limits.yaml` comment says "2 or 4 beats"~~ fixed 2026-12-02 (now 2, 4 or 8).
 - ~~"no room for reversal hover" reported when the move simply overlaps~~ fixed 2026-12-02: "overlaps previous move" vs "no room for reversal hover" (only when the move fits without the hover).
 - ~~`bounce` never flips sign~~ fixed 2026-12-02 (#10).

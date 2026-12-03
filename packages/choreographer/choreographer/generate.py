@@ -53,6 +53,15 @@ Timing (slots built from the real beat times b_0 .. b_N-1)
   (e.g. a 1-beat slot right after a stretched move) means that stretch does
   not fit. A move that reverses direction may be trimmed the same way by up
   to HOVER_S + OVERLAP_SLACK_S to make room for its hover.
+* End of song (``song_end``): features.json has no duration field, so the clip
+  ends at the last section's end time, ``sections[-1][1]`` (Track B's
+  definition); without sections, at the last beat plus the median beat gap.
+  An n-beat slot already ends on a real beat, and only the last beat's 1-beat
+  slot reaches past it (by half a gap), so the check mostly hits the last beat
+  or beats after the last section ends. A move ending up to OVERLAP_SLACK_S
+  after song_end is trimmed symmetrically to end exactly on it; a longer
+  overrun means that stretch does not fit ("past end of song"). Longer
+  stretches end even later, so the beat ends up rejected with that reason.
 
 Reversals
 ---------
@@ -216,8 +225,16 @@ def is_reversal(prev_motion, next_motion) -> bool:
 # --------------------------------------------------------------------------- #
 # Validation (independent of how the schedule was produced)
 # --------------------------------------------------------------------------- #
-def validate_schedule(schedule: List[dict], limits: Limits, base_altitude: Optional[float] = None) -> List[str]:
-    """Return a list of human-readable violations (empty = valid)."""
+def validate_schedule(
+    schedule: List[dict],
+    limits: Limits,
+    base_altitude: Optional[float] = None,
+    song_end: Optional[float] = None,
+) -> List[str]:
+    """Return a list of human-readable violations (empty = valid).
+
+    With ``song_end`` (seconds, see ``song_end_of``) an entry ending after it is
+    flagged as "past end of song"; None skips that check."""
     if base_altitude is None:
         base_altitude = 0.5 * (limits.altitude_min + limits.altitude_max)
     problems: List[str] = []
@@ -230,6 +247,8 @@ def validate_schedule(schedule: List[dict], limits: Limits, base_altitude: Optio
         if m["t_start"] < prev_end - 1e-3:
             problems.append(f"{where}: overlaps the previous move")
         prev_end = m["t_start"] + dur
+        if song_end is not None and prev_end > song_end + 1e-3:
+            problems.append(f"{where}: past end of song (ends {prev_end:.3f}s, song ends {song_end:.3f}s)")
         if name != "hover" and dur < _min_duration(limits, name) - 1e-3:
             problems.append(f"{where}: duration {dur:.3f}s below min {_min_duration(limits, name):.3f}s")
         try:
@@ -253,6 +272,22 @@ def validate_schedule(schedule: List[dict], limits: Limits, base_altitude: Optio
 # --------------------------------------------------------------------------- #
 # Generation
 # --------------------------------------------------------------------------- #
+def song_end_of(features: dict) -> Optional[float]:
+    """End of the clip in seconds: the last section's end time (Track B: clip
+    length = ``sections[-1][1]``); without sections, the last beat plus the
+    median gap between beats (0 if there is no positive gap). None without
+    beats or sections."""
+    sections = features.get("sections") or []
+    if sections:
+        return float(sections[-1][1])
+    beats = np.asarray(features.get("beats") or [], dtype=float)
+    if len(beats) == 0:
+        return None
+    gaps = np.diff(beats)
+    gaps = gaps[gaps > TOL]
+    return float(beats[-1] + (np.median(gaps) if len(gaps) else 0.0))
+
+
 def _slot_points(beats: np.ndarray) -> np.ndarray:
     """Half-beat points m_0 .. m_N: m_k sits between beat k-1 and beat k; the
     first / last mirror the first / last gap. A 1-beat move on beat k owns
@@ -277,6 +312,7 @@ def generate_schedule(
         return [], []
     n_total = len(beats)
     mids = _slot_points(beats)
+    song_end = song_end_of(features)
     rms_at = _curve(features.get("rms"), 0.5)
     cent = features.get("centroid") or []
     cent_median = float(np.median([c[1] for c in cent])) if cent else 0.0
@@ -340,6 +376,14 @@ def generate_schedule(
         half_plain = min(b - max(lo, prev_end), hi - b)  # without a reversal hover
         lo = max(lo, prev_end + (HOVER_S if reversal else 0.0))
         half = min(b - lo, hi - b)
+        # end of song: a small overrun (<= slack) is trimmed, a larger one does not fit
+        if b + half > song_end + OVERLAP_SLACK_S + TOL:
+            return None, (
+                f"past end of song: {n_beats}-beat move would end at {b + half:.3f}s, song ends at {song_end:.3f}s"
+            )
+        if b + half > song_end:
+            half = song_end - b
+            half_plain = min(half_plain, half)
         dur = 2.0 * half
         if dur <= TOL or dur < min_dur - TOL:  # zero = duplicate beat
             if reversal and 2.0 * half_plain >= min_dur - TOL and half_plain > TOL:
@@ -442,7 +486,7 @@ def main(argv=None) -> int:
         features = json.load(f)
     limits = Limits.from_yaml(args.limits)
     schedule, skipped = generate_schedule(features, limits, args.base_altitude)
-    problems = validate_schedule(schedule, limits, args.base_altitude)
+    problems = validate_schedule(schedule, limits, args.base_altitude, song_end_of(features))
     if problems:  # should never happen; refuse to write an unsafe schedule
         print("Generated schedule violates limits:\n  " + "\n  ".join(problems), file=sys.stderr)
         return 1
