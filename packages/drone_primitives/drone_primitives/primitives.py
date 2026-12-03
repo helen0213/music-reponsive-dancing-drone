@@ -230,3 +230,17 @@ def build_motion(name: str, params: dict | None, duration: float) -> Motion:
     if duration is None or duration <= 0:
         raise ValueError("duration must be > 0")
     return PRIMITIVES[name](dict(params or {}), float(duration))
+
+
+
+def motion_reference(motion: Motion, t: float, eps: float = 0.01):
+    """(offset, velocity, acceleration, yaw offset, yaw rate) of ``motion`` at
+    ``t``: central differences of the min-jerk path (zero outside it)."""
+    off, yaw = motion.sample(t)
+    if t < 0 or t > motion.duration:
+        return off, np.zeros(3), np.zeros(3), yaw, 0.0
+    o2, y2 = motion.sample(t + eps)
+    o1, y1 = motion.sample(t - eps)  # sample() clamps to [0, duration]
+    vel = (o2 - o1) / (2 * eps)
+    acc = (o2 - 2 * off + o1) / eps**2
+    return off, vel, acc, yaw, (y2 - y1) / (2 * eps)

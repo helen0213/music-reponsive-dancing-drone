@@ -1,0 +1,60 @@
+# Flight controller gains for primitives_node's MAVROS backend.
+# Read by drone_primitives.flight_control.FlightGains.from_yaml(path, profile);
+# select the section with the flight_profile parameter (show.launch.py,
+# primitives_launch.py). Unknown keys are ignored; missing keys use the defaults
+# in flight_control.py.
+#
+# Altitude: thrust = K (1 + a_ref/g)^(1/n) + Kp e + Ki int(e) + Kd (v_ref - v),
+# where e compares each bottom-ToF sample with the reference at the time it
+# was measured. Same K / Kp / Ki / Kd meaning as z_pid.yaml in
+# lx-dd-altitude-pid-control.
+
+sim:
+  # Hover thrust of the virtual drone (LX: 0.69 does not lift it, 0.70 climbs;
+  # the Part D Duckiematrix runs used 0.70036).
+  k: 0.70
+  # Tuned on the offline model calibrated to the Duckiematrix
+  # (results/primitives/model_calibration.md): lower than the LX demo gains
+  # (0.20 / 0.10 / 0.15) because the feedforward now does most of the work
+  # and the sim delivers the bottom ToF at only ~12 Hz. Re-tune in the sim.
+  kp: 0.10
+  ki: 0.05
+  kd: 0.05
+  thrust_cap: 0.85        # the sim hovers at 0.70, above the LX's 0.55 default cap
+  idle_thrust: 0.10
+  integral_limit: 0.5
+  velocity_filter_s: 0.0
+  sensor_delay_s: 0.0
+  accel_feedforward: true
+  thrust_exponent: 2.0    # fitted: force ~ thrust^2 in the Duckiematrix
+  max_tilt_deg: 10.0
+  xy_kp: 1.2              # only used with a pose_topic
+  xy_kd: 1.0
+  default_heading_deg: 90.0
+  ground_offset: 0.0456   # bottom ToF reading on the floor in the sim
+  land_detect_m: 0.08
+  # Stay armed at idle after landing, like the LX's OFFBOARD_IDLE: PX4's land
+  # detector never confirms the landing in the sim, and the force-disarm
+  # fallback leaves PX4 unable to arm again until the drone is restarted.
+  disarm_after_landing: false
+
+physical:
+  # UNTUNED PLACEHOLDERS, copied from the LX's physical section (K 0.30, the
+  # rest 0). Do not fly the DD24-B on these: tune K / Kp / Ki / Kd with the LX
+  # (notebook 4) first, then copy them here.
+  k: 0.30
+  kp: 0.0
+  ki: 0.0
+  kd: 0.0
+  thrust_cap: 0.55        # LX default cap for the physical drone
+  idle_thrust: 0.10
+  integral_limit: 0.5
+  velocity_filter_s: 0.05
+  sensor_delay_s: 0.0
+  accel_feedforward: true
+  thrust_exponent: 2.0    # not measured on hardware
+  max_tilt_deg: 8.0
+  default_heading_deg: 90.0
+  ground_offset: 0.0      # measure: bottom ToF reading with the drone on the floor
+  land_detect_m: 0.08
+  disarm_after_landing: true
