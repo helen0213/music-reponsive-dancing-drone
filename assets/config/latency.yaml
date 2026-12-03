@@ -1,8 +1,10 @@
 # Latency offsets for the show player (all milliseconds).
 #
-# PLACEHOLDER VALUES: every number in this file is a placeholder (0 = no
-# compensation) until Track A measures the real values and records them in the
-# parameter sheet (mission M8).
+# response_ms for ascend, descend, bounce, yaw and spin is MEASURED in the
+# Duckiematrix sim (10 runs each, results/primitives/duckiematrix): how late the
+# move's accent (bounce apex, half way of a one-way move) arrives after the
+# command. Re-measure on the physical drone. Every other number is still a
+# placeholder (0 = no compensation).
 #
 # Read by show_runner.player_logic.Latency.from_yaml (player_node loads
 # <config_path>/latency.yaml; without it the player uses all zeros).
@@ -20,13 +22,13 @@ link_ms: 0.0
 # Per primitive: command received -> visible motion starts.
 response_ms:
   hover: 0.0
-  bounce: 0.0
+  bounce: 201  # measured: Duckiematrix sim, 10 runs, see results/primitives/duckiematrix
   side_step: 0.0
   circle: 0.0
-  spin: 0.0
-  ascend: 0.0
-  descend: 0.0
+  spin: 367  # measured: Duckiematrix sim, 10 runs, see results/primitives/duckiematrix
+  ascend: 97  # measured: Duckiematrix sim, 10 runs, see results/primitives/duckiematrix
+  descend: 185  # measured: Duckiematrix sim, 10 runs, see results/primitives/duckiematrix
   translate: 0.0
-  yaw: 0.0
+  yaw: 424  # measured: Duckiematrix sim, 10 runs, see results/primitives/duckiematrix
   takeoff: 0.0
   land: 0.0
