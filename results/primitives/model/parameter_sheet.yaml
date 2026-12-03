@@ -1,0 +1,577 @@
+source: offline model calibrated to the Duckiematrix (results/duckiematrix)
+gains:
+  k: 0.7
+  kp: 0.1
+  ki: 0.05
+  kd: 0.05
+  thrust_cap: 0.85
+  max_tilt_deg: 10.0
+pass_rule: 0.8 <= amp_ratio <= 1.25, shape_err <= 25% of amplitude, no thrust/tilt
+  saturation
+primitives:
+  hover:
+    test_duration_s: 4.0
+    runs: 10
+    params: {}
+    amplitude: null
+    units: cm
+    onset_ms: null
+    accent_lag_ms: null
+    amp_ratio: null
+    rms_err_cm:
+      mean: 0.4963
+      std: 0.1639
+      n: 10
+    shape_err_cm:
+      mean: 0.4963
+      std: 0.1639
+      n: 10
+    final_err_cm:
+      mean: 0.3748
+      std: 0.1839
+      n: 10
+    passed_runs: 10
+    min_duration_s: null
+    min_duration_is_upper_bound: false
+    sweep: []
+    response_ms: null
+  ascend:
+    test_duration_s: 2.0
+    runs: 10
+    params:
+      dz: 0.2
+    amplitude: 20.0
+    units: cm
+    onset_ms:
+      mean: 135.0657
+      std: 79.439
+      n: 10
+    accent_lag_ms:
+      mean: 67.7724
+      std: 21.5313
+      n: 10
+    amp_ratio:
+      mean: 1.0952
+      std: 0.0237
+      n: 10
+    rms_err_cm:
+      mean: 1.3675
+      std: 0.2158
+      n: 10
+    shape_err_cm:
+      mean: 1.1457
+      std: 0.1645
+      n: 10
+    final_err_cm:
+      mean: 1.0728
+      std: 0.2729
+      n: 10
+    passed_runs: 10
+    min_duration_s: 0.6
+    min_duration_is_upper_bound: true
+    sweep:
+    - duration_s: 0.6
+      amp_ratio: 1.141
+      shape_err: 1.65
+      accent_lag_ms: 121.7
+      saturated: false
+      pass: true
+    - duration_s: 0.8
+      amp_ratio: 1.152
+      shape_err: 1.73
+      accent_lag_ms: 129.7
+      saturated: false
+      pass: true
+    - duration_s: 1.0
+      amp_ratio: 1.163
+      shape_err: 1.57
+      accent_lag_ms: 85.1
+      saturated: false
+      pass: true
+    - duration_s: 1.25
+      amp_ratio: 1.138
+      shape_err: 1.41
+      accent_lag_ms: 127.7
+      saturated: false
+      pass: true
+    - duration_s: 1.5
+      amp_ratio: 1.138
+      shape_err: 1.3
+      accent_lag_ms: 78.7
+      saturated: false
+      pass: true
+    - duration_s: 3.0
+      amp_ratio: 1.032
+      shape_err: 0.81
+      accent_lag_ms: 33.4
+      saturated: false
+      pass: true
+    response_ms: 68
+  descend:
+    test_duration_s: 2.0
+    runs: 10
+    params:
+      dz: 0.2
+    amplitude: 20.0
+    units: cm
+    onset_ms:
+      mean: 48.2655
+      std: 71.2853
+      n: 10
+    accent_lag_ms:
+      mean: 40.8413
+      std: 23.1156
+      n: 10
+    amp_ratio:
+      mean: 1.0935
+      std: 0.024
+      n: 10
+    rms_err_cm:
+      mean: 1.1829
+      std: 0.2207
+      n: 10
+    shape_err_cm:
+      mean: 1.1405
+      std: 0.1449
+      n: 10
+    final_err_cm:
+      mean: 0.8512
+      std: 0.231
+      n: 10
+    passed_runs: 10
+    min_duration_s: 0.6
+    min_duration_is_upper_bound: true
+    sweep:
+    - duration_s: 0.6
+      amp_ratio: 1.213
+      shape_err: 2.46
+      accent_lag_ms: 114.5
+      saturated: false
+      pass: true
+    - duration_s: 0.8
+      amp_ratio: 1.192
+      shape_err: 2.07
+      accent_lag_ms: 118.1
+      saturated: false
+      pass: true
+    - duration_s: 1.0
+      amp_ratio: 1.188
+      shape_err: 1.82
+      accent_lag_ms: 69.8
+      saturated: false
+      pass: true
+    - duration_s: 1.25
+      amp_ratio: 1.157
+      shape_err: 1.54
+      accent_lag_ms: 67.3
+      saturated: false
+      pass: true
+    - duration_s: 1.5
+      amp_ratio: 1.132
+      shape_err: 1.3
+      accent_lag_ms: 59.0
+      saturated: false
+      pass: true
+    - duration_s: 3.0
+      amp_ratio: 1.043
+      shape_err: 0.63
+      accent_lag_ms: 48.5
+      saturated: false
+      pass: true
+    response_ms: 41
+  bounce:
+    test_duration_s: 2.0
+    runs: 10
+    params:
+      dz: 0.15
+    amplitude: 15.0
+    units: cm
+    onset_ms:
+      mean: 128.6532
+      std: 43.898
+      n: 10
+    accent_lag_ms:
+      mean: 120.0
+      std: 55.6776
+      n: 10
+    amp_ratio:
+      mean: 1.1339
+      std: 0.0494
+      n: 10
+    rms_err_cm:
+      mean: 2.5064
+      std: 0.2026
+      n: 10
+    shape_err_cm:
+      mean: 1.7598
+      std: 0.2705
+      n: 10
+    final_err_cm:
+      mean: 1.0992
+      std: 0.2754
+      n: 10
+    passed_runs: 10
+    min_duration_s: 1.0
+    min_duration_is_upper_bound: false
+    sweep:
+    - duration_s: 0.5
+      amp_ratio: 2.592
+      shape_err: 29.18
+      accent_lag_ms: 2200.0
+      saturated: true
+      pass: false
+    - duration_s: 0.75
+      amp_ratio: 0.922
+      shape_err: 11.07
+      accent_lag_ms: 2300.0
+      saturated: true
+      pass: false
+    - duration_s: 1.0
+      amp_ratio: 1.078
+      shape_err: 1.43
+      accent_lag_ms: 100.0
+      saturated: false
+      pass: true
+    - duration_s: 1.25
+      amp_ratio: 1.121
+      shape_err: 1.65
+      accent_lag_ms: 150.0
+      saturated: false
+      pass: true
+    - duration_s: 1.5
+      amp_ratio: 1.115
+      shape_err: 1.6
+      accent_lag_ms: 50.0
+      saturated: false
+      pass: true
+    - duration_s: 3.0
+      amp_ratio: 1.142
+      shape_err: 1.68
+      accent_lag_ms: 50.0
+      saturated: false
+      pass: true
+    response_ms: 120
+  yaw:
+    test_duration_s: 2.0
+    runs: 10
+    params:
+      angle_deg: 90.0
+    amplitude: 90.0
+    units: deg
+    onset_ms:
+      mean: 205.3987
+      std: 0.0
+      n: 10
+    accent_lag_ms:
+      mean: 261.3502
+      std: 0.0
+      n: 10
+    amp_ratio:
+      mean: 1.0
+      std: 0.0
+      n: 10
+    rms_err_deg:
+      mean: 11.3374
+      std: 0.0
+      n: 10
+    shape_err_deg:
+      mean: 1.8879
+      std: 0.0
+      n: 10
+    final_err_deg:
+      mean: 0.0058
+      std: 0.0
+      n: 10
+    passed_runs: 10
+    min_duration_s: 0.5
+    min_duration_is_upper_bound: true
+    sweep:
+    - duration_s: 0.5
+      amp_ratio: 1.0
+      shape_err: 8.63
+      accent_lag_ms: 217.9
+      saturated: false
+      pass: true
+    - duration_s: 0.75
+      amp_ratio: 1.0
+      shape_err: 6.23
+      accent_lag_ms: 230.7
+      saturated: false
+      pass: true
+    - duration_s: 1.0
+      amp_ratio: 1.0
+      shape_err: 4.69
+      accent_lag_ms: 240.9
+      saturated: false
+      pass: true
+    - duration_s: 1.5
+      amp_ratio: 1.0
+      shape_err: 2.84
+      accent_lag_ms: 253.9
+      saturated: false
+      pass: true
+    - duration_s: 3.0
+      amp_ratio: 1.0
+      shape_err: 0.99
+      accent_lag_ms: 268.7
+      saturated: false
+      pass: true
+    response_ms: 261
+  spin:
+    test_duration_s: 4.0
+    runs: 10
+    params:
+      angle_deg: 180.0
+    amplitude: 180.0
+    units: deg
+    onset_ms:
+      mean: 235.2736
+      std: 0.0
+      n: 10
+    accent_lag_ms:
+      mean: 271.958
+      std: 0.0
+      n: 10
+    amp_ratio:
+      mean: 1.0
+      std: 0.0
+      n: 10
+    rms_err_deg:
+      mean: 13.0362
+      std: 0.0
+      n: 10
+    shape_err_deg:
+      mean: 1.212
+      std: 0.0
+      n: 10
+    final_err_deg:
+      mean: 0.0022
+      std: 0.0
+      n: 10
+    passed_runs: 10
+    min_duration_s: 1.0
+    min_duration_is_upper_bound: true
+    sweep:
+    - duration_s: 1.0
+      amp_ratio: 1.0
+      shape_err: 12.46
+      accent_lag_ms: 288.9
+      saturated: false
+      pass: true
+    - duration_s: 1.5
+      amp_ratio: 1.0
+      shape_err: 5.69
+      accent_lag_ms: 254.7
+      saturated: false
+      pass: true
+    - duration_s: 2.0
+      amp_ratio: 1.0
+      shape_err: 3.78
+      accent_lag_ms: 261.4
+      saturated: false
+      pass: true
+    - duration_s: 3.0
+      amp_ratio: 1.0
+      shape_err: 1.97
+      accent_lag_ms: 268.7
+      saturated: false
+      pass: true
+    - duration_s: 5.0
+      amp_ratio: 1.0
+      shape_err: 0.82
+      accent_lag_ms: 273.6
+      saturated: false
+      pass: true
+    response_ms: 272
+  translate:
+    test_duration_s: 2.0
+    runs: 10
+    params:
+      dx: 0.3
+    amplitude: 30.0
+    units: cm
+    onset_ms:
+      mean: 104.7438
+      std: 0.4125
+      n: 10
+    accent_lag_ms:
+      mean: 161.6895
+      std: 0.9202
+      n: 10
+    amp_ratio:
+      mean: 0.7826
+      std: 0.0015
+      n: 10
+    rms_err_cm:
+      mean: 6.9135
+      std: 0.0479
+      n: 10
+    shape_err_cm:
+      mean: 6.3434
+      std: 0.0457
+      n: 10
+    final_err_cm:
+      mean: 16.3408
+      std: 0.1144
+      n: 10
+    passed_runs: 0
+    min_duration_s: null
+    min_duration_is_upper_bound: false
+    sweep:
+    - duration_s: 0.75
+      amp_ratio: 0.611
+      shape_err: 10.34
+      accent_lag_ms: 224.2
+      saturated: true
+      pass: false
+    - duration_s: 1.0
+      amp_ratio: 0.856
+      shape_err: 5.5
+      accent_lag_ms: 119.2
+      saturated: false
+      pass: true
+    - duration_s: 1.25
+      amp_ratio: 0.839
+      shape_err: 5.71
+      accent_lag_ms: 126.7
+      saturated: false
+      pass: true
+    - duration_s: 1.5
+      amp_ratio: 0.82
+      shape_err: 5.89
+      accent_lag_ms: 136.4
+      saturated: false
+      pass: true
+    - duration_s: 3.0
+      amp_ratio: 0.713
+      shape_err: 7.15
+      accent_lag_ms: 237.9
+      saturated: false
+      pass: false
+    response_ms: 162
+  side_step:
+    test_duration_s: 2.5
+    runs: 10
+    params:
+      dy: 0.2
+    amplitude: 20.0
+    units: cm
+    onset_ms:
+      mean: 95.917
+      std: 0.2472
+      n: 10
+    accent_lag_ms:
+      mean: -50.0
+      std: 0.0
+      n: 10
+    amp_ratio:
+      mean: 0.8385
+      std: 0.0017
+      n: 10
+    rms_err_cm:
+      mean: 3.6794
+      std: 0.0868
+      n: 10
+    shape_err_cm:
+      mean: 3.6787
+      std: 0.0859
+      n: 10
+    final_err_cm:
+      mean: 3.3001
+      std: 0.2437
+      n: 10
+    passed_runs: 10
+    min_duration_s: 2.0
+    min_duration_is_upper_bound: false
+    sweep:
+    - duration_s: 1.0
+      amp_ratio: 0.384
+      shape_err: 5.62
+      accent_lag_ms: 100.0
+      saturated: true
+      pass: false
+    - duration_s: 1.25
+      amp_ratio: 0.622
+      shape_err: 4.38
+      accent_lag_ms: 50.0
+      saturated: true
+      pass: false
+    - duration_s: 1.5
+      amp_ratio: 0.808
+      shape_err: 2.92
+      accent_lag_ms: 50.0
+      saturated: true
+      pass: false
+    - duration_s: 2.0
+      amp_ratio: 0.857
+      shape_err: 3.12
+      accent_lag_ms: 0.0
+      saturated: false
+      pass: true
+    - duration_s: 3.0
+      amp_ratio: 0.82
+      shape_err: 4.05
+      accent_lag_ms: -100.0
+      saturated: false
+      pass: true
+    response_ms: -50
+  circle:
+    test_duration_s: 6.0
+    runs: 10
+    params:
+      radius: 0.2
+    amplitude: 40.0
+    units: cm
+    onset_ms:
+      mean: 118.4906
+      std: 0.4612
+      n: 10
+    accent_lag_ms:
+      mean: -120.0
+      std: 0.0
+      n: 10
+    amp_ratio:
+      mean: 0.7814
+      std: 0.0008
+      n: 10
+    rms_err_cm:
+      mean: 8.147
+      std: 0.0831
+      n: 10
+    shape_err_cm:
+      mean: 7.8983
+      std: 0.0814
+      n: 10
+    final_err_cm:
+      mean: 5.4539
+      std: 0.2331
+      n: 10
+    passed_runs: 0
+    min_duration_s: null
+    min_duration_is_upper_bound: false
+    sweep:
+    - duration_s: 3.0
+      amp_ratio: 1.867
+      shape_err: 24.54
+      accent_lag_ms: 1500.0
+      saturated: true
+      pass: false
+    - duration_s: 4.0
+      amp_ratio: 0.835
+      shape_err: 6.27
+      accent_lag_ms: -10.0
+      saturated: true
+      pass: false
+    - duration_s: 5.0
+      amp_ratio: 0.808
+      shape_err: 7.18
+      accent_lag_ms: -60.0
+      saturated: false
+      pass: true
+    - duration_s: 8.0
+      amp_ratio: 0.731
+      shape_err: 9.14
+      accent_lag_ms: -200.0
+      saturated: false
+      pass: false
+    response_ms: -120

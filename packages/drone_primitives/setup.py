@@ -23,6 +23,8 @@ setup(
     entry_points={
         "console_scripts": [
             "primitives_node = drone_primitives.primitives_node:main",
+            "sim_runner = drone_primitives.sim_runner:main",
+            "characterize = drone_primitives.characterize:main",
         ],
     },
 )
