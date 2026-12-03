@@ -20,10 +20,10 @@ laptop (show time)
   microphone hears the phone --listen_sync--> "song t=0 was N s ago"  ---> show/start_at
 
 drone (ROS 2, runs on the DD24-B or the virtual drone)
-  player_node --> safety_node --> primitives_node --> send_setpoint (TODO)
-   schedule on     geofence,       min-jerk
-   one monotonic   altitude,       setpoint
-   clock + CSV log speed, kill,    streams
+  player_node --> safety_node --> primitives_node --> MAVROS --> PX4 (OFFBOARD)
+   schedule on     geofence,       min-jerk reference,
+   one monotonic   altitude,       altitude PID on the bottom ToF + feedforward,
+   clock + CSV log speed, kill,    yaw/tilt in the attitude setpoint
                    0.5 s watchdog
 ```
 
@@ -34,14 +34,16 @@ signal, and the safety node can still land the drone if the link drops.
 
 | Path | Contents |
 | --- | --- |
-| `packages/drone_primitives` | Movement primitives, patterns, min-jerk trajectories |
+| `packages/drone_primitives` | Movement primitives, patterns, min-jerk trajectories, flight controller + MAVROS backend, `sim_runner` / `characterize` (Track A) |
+| `packages/drone_interfaces` | `Primitive.action` (primitives as ROS 2 actions) |
 | `packages/choreographer` | `generate.py`: features.json -> schedule.json |
 | `packages/show_runner` | `safety_node`, `player_node`, `show.launch.py` |
 | `libraries/music_tools` | Laptop-only tools: `analyze.py`, `sync_eval.py`, `listen_sync.py` (plain Python, not in the drone image; see its `requirements.txt`) |
-| `assets/config` | `limits.yaml`, `latency.yaml` |
+| `assets/config` | `limits.yaml`, `latency.yaml`, `flight.yaml` (controller gains, `sim` / `physical`) |
 | `assets/schemas` | Example `features.json` / `schedule.json` |
 | `assets/music` | Three WAV clips and their generated `*.features.json` analyses |
-| `launchers/` | `default.sh` (show), `analyze.sh`, `sim.sh` |
+| `launchers/` | `default.sh` (show), `primitives.sh` (primitives_node + actions) |
+| `results/` | Duckiematrix runs (Part D), Track A model calibration and parameter sheets |
 | `tests/` | pytest tests, Track B unittest checks, and playback validation scripts |
 | `dtproject/` | Duckietown project metadata |
 
@@ -168,6 +170,121 @@ the three-label limit. These are synthetic signal checks; they do not replace
 manual beat accuracy or real-song section evaluation.
 
 
+## Part A: movement primitives
+
+`primitives_node` flies the primitives itself with `backend:=mavros` (the
+default in `show.launch.py`), using the same interface as
+lx-dd-altitude-pid-control: `/mavros/setpoint_attitude/attitude` +
+`/thrust` at 20 Hz in PX4 OFFBOARD mode, with arming, touchdown detection and
+a ToF-loss failsafe (`mavros_backend.py`). On exit it switches PX4 to AUTO.LAND
+and waits up to 40 s for PX4 to disarm by itself. It force-disarms only if that
+fails: in the Duckiematrix a force-disarm leaves PX4 unable to arm again until
+the virtual drone is restarted. The controller (`flight_control.py`):
+
+* **Altitude:** the LX PID closed on the bottom ToF, plus velocity and
+  acceleration feedforward so it follows a moving reference. Each ToF sample
+  is compared with the reference at the time it was measured.
+* **Yaw:** part of the attitude setpoint; PX4 tracks it.
+* **Horizontal:** open loop (reference acceleration -> tilt). The virtual
+  drone has no position sensor, so expect drift. If a pose topic exists
+  (`pose_topic:=/mavros/local_position/pose`), a PD loop closes it.
+
+Gains are in `assets/config/flight.yaml` (`flight_profile:=sim|physical`;
+the `physical` section is an untuned placeholder). **The LX's
+`altitude_pid_node` must not run at the same time:** both would publish
+setpoints. Same renderer rule as the LX: do not touch the Duckiematrix window
+while flying.
+
+**Actions** (`drone_interfaces/action/Primitive`, one server per primitive at
+`/primitives/<name>`; needs a colcon build):
+
+```sh
+ros2 launch drone_primitives primitives_launch.py            # or: dts devel run ... -L primitives
+ros2 action send_goal /primitives/takeoff drone_interfaces/action/Primitive '{duration: 6.0}'
+ros2 action send_goal /primitives/ascend drone_interfaces/action/Primitive \
+  '{params_json: "{\"dz\": 0.2}", duration: 2.0}' --feedback
+ros2 action send_goal /primitives/land drone_interfaces/action/Primitive '{}'
+```
+
+### Checkpoint: 10 runs in the sim and the parameter sheet
+
+`sim_runner` takes off to 0.7 m and flies hover, ascend, descend, bounce, yaw,
+spin, translate, side_step and circle (`--runs N` times; `--primitives` picks
+a subset). Each move is recorded
+(reference, bottom ToF, IMU yaw, thrust, tilt) and the runner writes
+`parameter_sheet.yaml/.md`: onset and accent lag (ms), amplitude ratio,
+RMS / shape / final error, and minimum duration (needs `--sweep`). With
+`--apply assets/config` the measured `response_ms` and `min_duration_s` are
+written into `latency.yaml` and `limits.yaml`.
+
+Without building (inside the workspace, same as the LX demo): start the
+engine, renderer and virtual drone as in `DEMO_hover_sim.md` step 0, but do
+**not** start the PID workbench (Terminal C). Copy this repository into
+`/tmp/lx-dd-altitude-pid-control/dancing`, then open the workbench shell
+(`dts code workbench -R <ROBOT> --shell`) and run:
+
+```sh
+cd /code/src/lx-dd-altitude-pid-control/dancing     # check the mount with: ls /code/src
+export PYTHONPATH=$PWD/packages/drone_primitives:$PYTHONPATH
+python3 -m drone_primitives.sim_runner --inprocess --flight-config assets/config/flight.yaml \
+  --out results/primitives/sim --ros-args -p range_topic:=/<ROBOT>/bottom_tof_driver_node/range
+# then a duration sweep for the minimum durations:
+python3 -m drone_primitives.sim_runner --inprocess --sweep --runs 0 --flight-config assets/config/flight.yaml \
+  --out results/primitives/sim_sweep --ros-args -p range_topic:=/<ROBOT>/bottom_tof_driver_node/range
+```
+
+The runner refuses to start if another node publishes setpoints, or if the
+ToF does not read the floor. Ctrl-C lands and hands over to AUTO.LAND.
+
+**Keep each flight under about 90 s.** With no horizontal position feedback,
+the virtual drone drifts. After about 2 minutes it reaches the edge of the
+`sandbox_drone` map: the ToF then reads uneven ground and finally nothing,
+which triggers the failsafe descent. So fly one run per flight
+(`--runs 1 --primitives hover ascend descend bounce yaw spin`) and reset the
+world between flights: restart the engine, `dts matrix run`, restart the
+virtual drone, then `dts matrix attach`. Wait for PX4's "Ready for takeoff"
+and copy the code in again (the restart clears it). Re-analyse saved
+traces (e.g. both folders together) with
+`python3 -m drone_primitives.characterize analyze results/primitives/sim/traces --out ...`.
+
+Offline, before any sim time: `characterize model` flies the same plan on a
+model of the virtual drone, calibrated to the Part D runs and the LX demo
+([results/primitives/model_calibration.md](results/primitives/model_calibration.md)).
+Its sheet is in [results/primitives/model](results/primitives/model/parameter_sheet.md).
+It gives expected values only; the checkpoint needs the sim numbers.
+
+### Checkpoint results (Duckiematrix, 10 runs)
+
+Sheet, traces and collection notes:
+[results/primitives/duckiematrix](results/primitives/duckiematrix/parameter_sheet.md).
+Gains: `sim` profile (k 0.70, kp 0.10, ki 0.05, kd 0.05).
+
+| Move | Accent lag | Amp ratio | Error | Passed | Min duration |
+|---|---|---|---|---|---|
+| hover 4 s | – | – | 0.8 cm RMS | 10/10 | – |
+| ascend 20 cm / 2 s | 97 ± 49 ms | 1.14 | 1.7 cm RMS | 10/10 | not swept |
+| descend 20 cm / 2 s | 185 ± 113 ms | 1.18 | 2.7 cm RMS | 9/10 | not swept |
+| bounce 15 cm / 2 s | 201 ± 63 ms | 1.15 | 3.6 cm RMS | 8/10 | 1.5 s (sweep) |
+| yaw 90° / 2 s | 424 ± 32 ms | 1.09 | 4.3° shape | 10/10 | 1.5 s |
+| spin 180° / 4 s | 367 ± 24 ms | 1.00 | 1.9° shape | 10/10 | not swept |
+
+* The accent lags are in `assets/config/latency.yaml` (`response_ms`), where
+  the show player uses them to send each move early.
+* **Minimum durations for Track C to adopt:** bounce 1.5 s and yaw 1.5 s. They
+  are not yet in `limits.yaml`. Adopting them changes the checked-in example
+  schedule (`test_example_schedule_unchanged_at_normal_altitude`). The four
+  `test_jittered_beats_do_not_drop_moves` cases also fail: with the slower
+  bounce, beat jitter flips some 2-beat / 4-beat stretch decisions.
+* **Known limitation, vertical overshoot:** ascend, descend and bounce overshoot
+  by about 15 %, and 3 of 20 runs went over the 1.25 amplitude limit. Changing
+  `kd` only trades one move against another: at 0.08, ascend and descend are
+  clean but bounce overshoots by about 30 %; at 0.03, the loop oscillates.
+  Fixing it needs a controller change (e.g. a better vertical speed estimate
+  from the 15 Hz ToF), not new gains.
+* **Not scored:** translate, side_step and circle fly but cannot be measured,
+  because the sim has no usable horizontal position. Re-measure everything on
+  the physical drone: its `flight.yaml` profile is still untuned.
+
 ## Part D playback and measurement
 
 The bundled fixture has three vertical bounces with target apexes at 2, 6 and
@@ -240,7 +357,8 @@ The model publishes only on `/show/model_range`. In Duckiematrix, launch with
 `model_sim:=false` and select the vehicle's actual range topic, e.g.
 `range_topic:=/piddemo/bottom_tof_driver_node/range`. End-to-end Duckiematrix
 playback also requires Track A's primitive executor to drive the virtual flight
-controller. Its current `send_setpoint` method is a stub.
+controller: that is now primitives_node's MAVROS backend (see "Part A" above);
+the checkpoint below predates it and drives the LX PID's `setpoint_z` instead.
 
 ### Duckiematrix vertical playback checkpoint
 
