@@ -21,6 +21,8 @@ Line numbers in the "To decide" table refer to the 2026-12-01 version of `choreo
 | --- | --- |
 | 5 | `song_end_of(features)` = `sections[-1][1]` (Track B), else last beat + median beat gap; a move ending up to `OVERLAP_SLACK_S` past it is trimmed to end on it, a longer overrun is rejected "past end of song" (only the last beat's 1-beat slot can reach past the last beat). `validate_schedule(..., song_end=)` flags it; the CLI passes it. Real clips: same schedules, heat_waves' last beat now says "past end of song". |
 | 16 | `limits.yaml` `min_duration_s` bounce 1.5 s, yaw 1.5 s (marked measured). Jitter failures were the example outro (160 bpm): a 4-beat slot was exactly 1.5 s, and the accent rule's shorter half-slot makes any jitter shrink it below min, so moves fell back to 8 beats. Outro moved to 150 bpm (4 beats = 1.6 s) in `build_features_example.py`; example 15 → 14 moves (5/5/1/3), real clips unchanged. |
+| 15 | Not a bug: `bounce: too short ... (as side_step)` is correct. The primitive is the rejected beat's own pick (bass, bounce); the suffix names the last stretch tried, a 2-beat move whose accent beat is treble (side_step). |
+| 19 | `VERTICAL_OVERSHOOT_RATIO = 1.25` (Track A's amp-ratio pass limit): `_hits_envelope`, and so `validate_schedule`, checks base + 1.25·dz / base − 1.25·\|dz\| against the altitude band; horizontal and yaw unchanged, `limits.yaml` untouched. No change at 1.0 m (example and all clip schedules identical; largest bounce 0.25 m needs 0.31 m of room); it matters near the band edges, e.g. at 0.7 m dips deeper than 0.16 m now become up-bounces. |
 
 ## To decide (Track C)
 
@@ -50,14 +52,15 @@ All three produce valid schedules (`validate_schedule` passes) under the placeho
 - **12. Low variety on real songs:** 23 of 30 moves are bounces, no circles at all. Causes: greedy placement starves circles (confirmed: neon's circle at 20.7 s needed 2.0 s but got 1.86 s over 4 beats, and 8 beats ran out of song), the first palette entry is bounce for two of four palettes, and the placeholder limits make circle/spin need long slots. Options: lookahead placement; palette order that puts bounce in fewer pairs; retune after Track A's real limits.
 - **13. One-section songs get one palette:** heat_waves is detected as a single section, so the whole song only chooses between bounce and side_step. Option: rotate palettes every N downbeats (uses the unused `downbeats`, #9) when a section is long.
 - **14. Fast songs give few, long moves:** at 161.5 bpm the moves stretch to ~3 s (8 beats), only 8 moves in 25 s. Track B warns beat tracking can lock to double tempo; if the real pulse is ~81 bpm this is expected. Listen-check before tuning.
-- **15. Reject reason label (unverified):** heat_waves reports `bounce: too short ... (as side_step)`; check whether the primitive or the suffix is mislabelled.
+- ~~**15. Reject reason label (unverified)**~~ resolved 2026-12-03: not a bug (see Resolved table).
 
 ## Track A parameter sheet (2026-12-03)
 
 - ~~**16. Adopt the measured minimum durations**~~ resolved 2026-12-03 (see Resolved table). Still open: the strict pass rule gives bounce 3.0 s (2 of 10 runs at 2.0 s overshot); we use the 1.5 s sweep value.
 - **17. Spin minimum duration unknown:** spin was only flown at 4 s (10/10 pass, no sweep); our placeholder is 1.0 s and real-clip spins run ~2 s.
 - **18. Horizontal moves can't be checked in sim:** side_step and circle fly open loop and are not scored. Variety fixes (#12) that add circles add moves nobody can verify yet.
-- **19. Bounce overshoot ~15 %:** the energy → size mapping could keep a margin to the altitude band (e.g. check `base + 1.25 × dz`).
+  - 2026-12-03: vertical-only mode added (`generate_schedule(..., palettes=VERTICAL_PALETTES)`, CLI `--vertical-only`: bass → bounce, treble → spin). Sim-scorable schedules: `assets/music/<clip>.vertical.schedule.json` (heat_waves and neon come out bounce-only: their treble-accented 4-beat slots, 1.49 s and 1.81–1.86 s, are shorter than a 90° spin needs under the placeholder 90 °/s yaw-rate limit, ~1.92 s, so the next stretch, 8 beats, has a bass accent and becomes a bounce; with a looser yaw-rate limit heat_waves would get 16 spins, neon 6).
+- ~~**19. Bounce overshoot ~15 %**~~ resolved 2026-12-03: altitude band checked with a 1.25 × dz margin (see Resolved table).
 
 ## Smaller
 - ~~`limits.yaml` comment says "2 or 4 beats"~~ fixed 2026-12-02 (now 2, 4 or 8).

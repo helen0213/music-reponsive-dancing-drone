@@ -1,0 +1,110 @@
+[
+  {
+    "t_start": 0.0697,
+    "t_peak": 1.0217,
+    "primitive": "side_step",
+    "params": {
+      "dy": 0.1539
+    },
+    "duration": 1.904
+  },
+  {
+    "t_start": 2.0665,
+    "t_peak": 3.065,
+    "primitive": "bounce",
+    "params": {
+      "dz": 0.0914
+    },
+    "duration": 1.997
+  },
+  {
+    "t_start": 4.0636,
+    "t_peak": 5.0852,
+    "primitive": "side_step",
+    "params": {
+      "dy": -0.1773
+    },
+    "duration": 2.0432
+  },
+  {
+    "t_start": 6.13,
+    "t_peak": 7.1285,
+    "primitive": "bounce",
+    "params": {
+      "dz": -0.1692
+    },
+    "duration": 1.997
+  },
+  {
+    "t_start": 8.1271,
+    "t_peak": 9.1487,
+    "primitive": "side_step",
+    "params": {
+      "dy": 0.1772
+    },
+    "duration": 2.0432
+  },
+  {
+    "t_start": 10.1703,
+    "t_peak": 11.192,
+    "primitive": "bounce",
+    "params": {
+      "dz": 0.1192
+    },
+    "duration": 2.0434
+  },
+  {
+    "t_start": 12.2137,
+    "t_peak": 13.2122,
+    "primitive": "bounce",
+    "params": {
+      "dz": -0.1693
+    },
+    "duration": 1.997
+  },
+  {
+    "t_start": 14.2338,
+    "t_peak": 15.2555,
+    "primitive": "bounce",
+    "params": {
+      "dz": 0.108
+    },
+    "duration": 2.0434
+  },
+  {
+    "t_start": 16.2773,
+    "t_peak": 17.2989,
+    "primitive": "bounce",
+    "params": {
+      "dz": -0.1673
+    },
+    "duration": 2.0432
+  },
+  {
+    "t_start": 18.3205,
+    "t_peak": 19.319,
+    "primitive": "bounce",
+    "params": {
+      "dz": 0.1085
+    },
+    "duration": 1.997
+  },
+  {
+    "t_start": 20.3408,
+    "t_peak": 21.3624,
+    "primitive": "side_step",
+    "params": {
+      "dy": -0.1772
+    },
+    "duration": 2.0432
+  },
+  {
+    "t_start": 22.4072,
+    "t_peak": 23.4057,
+    "primitive": "spin",
+    "params": {
+      "angle_deg": 93.94
+    },
+    "duration": 1.997
+  }
+]

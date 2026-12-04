@@ -41,7 +41,7 @@ signal, and the safety node can still land the drone if the link drops.
 | `libraries/music_tools` | Laptop-only tools: `analyze.py`, `sync_eval.py`, `listen_sync.py` (plain Python, not in the drone image; see its `requirements.txt`) |
 | `assets/config` | `limits.yaml`, `latency.yaml`, `flight.yaml` (controller gains, `sim` / `physical`) |
 | `assets/schemas` | Example `features.json` / `schedule.json` |
-| `assets/music` | Three WAV clips and their generated `*.features.json` analyses |
+| `assets/music` | Three WAV clips, their generated `*.features.json` analyses and `*.schedule.json` / `*.vertical.schedule.json` choreographies |
 | `launchers/` | `default.sh` (show), `primitives.sh` (primitives_node + actions) |
 | `results/` | Duckiematrix runs (Part D), Track A model calibration and parameter sheets |
 | `tests/` | pytest tests, Track B unittest checks, and playback validation scripts |
@@ -169,6 +169,37 @@ accents, minimum section lengths, short clips, overall volume changes, and
 the three-label limit. These are synthetic signal checks; they do not replace
 manual beat accuracy or real-song section evaluation.
 
+
+## Track C: choreography schedules
+
+`packages/choreographer/choreographer/generate.py` turns a `features.json` into
+a `schedule.json` (design notes and open questions:
+[packages/choreographer/OPEN_QUESTIONS.md](packages/choreographer/OPEN_QUESTIONS.md)).
+Each clip in `assets/music` has two generated schedules:
+
+| File | Moves | Use |
+| --- | --- | --- |
+| `<clip>.schedule.json` | full palette: bounce, side_step, circle, spin | the show |
+| `<clip>.vertical.schedule.json` | bounce (bass-heavy beats) and spin (treble-heavy beats) only | **sim scoring**: the Duckiematrix measures bounce on the bottom ToF and spin on IMU yaw; side_step and circle fly open loop and drift |
+
+Both are generated for the show's hover altitude, 1.0 m (`hover_altitude` in
+`show.launch.py`, the middle of the `limits.yaml` band). Flying at a different
+altitude needs a schedule generated with that `--base-altitude`. To regenerate
+(no ROS needed, NumPy and PyYAML only), e.g. for heat_waves:
+
+```sh
+python3 packages/choreographer/choreographer/generate.py assets/music/heat_waves_clip.features.json \
+  --base-altitude 1.0 -o assets/music/heat_waves_clip.schedule.json
+python3 packages/choreographer/choreographer/generate.py assets/music/heat_waves_clip.features.json \
+  --base-altitude 1.0 --vertical-only -o assets/music/heat_waves_clip.vertical.schedule.json
+```
+
+The CLI refuses to write a schedule that fails its own validation (limits,
+geofence, altitude band with a 1.25 × vertical overshoot margin, end of song).
+`tests/test_choreographer.py` checks that the checked-in files match the
+generator byte for byte, so regenerate them after changing the generator,
+`limits.yaml` or a `features.json`. Play one with
+`ros2 launch show_runner show.launch.py schedule_path:=$PWD/assets/music/<clip>.vertical.schedule.json`.
 
 ## Part A: movement primitives
 

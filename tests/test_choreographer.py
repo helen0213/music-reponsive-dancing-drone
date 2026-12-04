@@ -23,6 +23,8 @@ from choreographer.generate import (
     OVERLAP_SLACK_S,
     PALETTES,
     REVERSAL_DOT,
+    VERTICAL_OVERSHOOT_RATIO,
+    VERTICAL_PALETTES,
     generate_schedule,
     main,
     validate_schedule,
@@ -759,6 +761,78 @@ def test_dips_return_when_altitude_allows():
     assert_schedule_ok(schedule, skipped, features, limits)
 
 
+# --------------------------------------------------------------------------- #
+# Vertical overshoot margin (Track A: bounce overshoots ~15 %, limit 1.25)
+# --------------------------------------------------------------------------- #
+def test_overshoot_ratio_is_track_a_pass_limit():
+    assert VERTICAL_OVERSHOOT_RATIO == 1.25
+
+
+@pytest.mark.parametrize(
+    "dz, ok",
+    [(0.4, True), (0.41, False), (-0.4, True), (-0.41, False)],
+    ids=["up-at-edge", "up-over", "dip-at-edge", "dip-over"],
+)
+def test_validate_checks_band_with_overshoot_margin(dz, ok):
+    """Base 1.0 in [0.5, 1.5]: |dz| up to 0.5 / 1.25 = 0.4 m fits, more does not
+    (used to be up to 0.5 m)."""
+    sched = [{"t_start": 0.0, "t_peak": 5.0, "primitive": "bounce", "params": {"dz": dz}, "duration": 10.0}]
+    problems = validate_schedule(sched, realistic_limits(), 1.0)
+    assert (problems == []) is ok, problems
+    if not ok:
+        assert problems == ["#0 bounce@0.0: altitude"]
+
+
+def test_overshoot_margin_does_not_touch_horizontal_or_yaw():
+    """A side step / circle / spin that reaches exactly the geofence edge still passes."""
+    sched = [
+        {"t_start": 0.0, "t_peak": 5.0, "primitive": "side_step", "params": {"dy": 1.0}, "duration": 10.0},
+        {"t_start": 10.0, "t_peak": 20.0, "primitive": "spin", "params": {"angle_deg": 360}, "duration": 20.0},
+    ]
+    assert validate_schedule(sched, realistic_limits(), 1.0) == []
+
+
+def test_up_bounce_that_fits_only_without_margin_is_rejected(monkeypatch):
+    """altitude_max 1.17, base 1.0, 0.15 m bounces: the up-bounce reaches 1.15 m
+    (fits at ratio 1.0) but may overshoot to 1.1875 m. The envelope check rejects
+    instead of scaling (OPEN_QUESTIONS #6) and only dips have a fallback, so the
+    up-bounce is rejected for "altitude" at every stretch; the sign only flips
+    when a bounce is placed, so every bounce is."""
+    features = make_features(beat_grid(1.0, 6.0, 0.5))  # bounce only, rms 0.5 -> 0.15 m
+    limits = loose_limits(altitude_max=1.17)
+    monkeypatch.setattr(gen, "VERTICAL_OVERSHOOT_RATIO", 1.0)
+    before, _ = generate_schedule(features, limits, 1.0)
+    assert moves(before) and moves(before)[0]["params"]["dz"] == pytest.approx(0.15)
+    assert validate_schedule(before, limits, 1.0) == []
+    monkeypatch.setattr(gen, "VERTICAL_OVERSHOOT_RATIO", 1.25)
+    assert validate_schedule(before, limits, 1.0) != []  # the old schedule is now flagged
+    after, skipped = generate_schedule(features, limits, 1.0)
+    assert after == []
+    assert len(kind(skipped, "rejected")) == len(features["beats"])
+    assert all(r["reason"] == "altitude" for r in kind(skipped, "rejected"))
+
+
+def test_dip_that_fits_only_without_margin_falls_back_to_up_bounce(monkeypatch):
+    """Base 0.66, altitude_min 0.5, 0.15 m bounces: the dip reaches 0.51 m (fits
+    at ratio 1.0, bounces alternate and flow) but may overshoot to 0.4725 m, so
+    with the margin every dip becomes an up-bounce with a reversal hover."""
+    features = make_features(beat_grid(1.0, 10.0, 0.5))
+    limits = loose_limits()
+    base = 0.66
+    monkeypatch.setattr(gen, "VERTICAL_OVERSHOOT_RATIO", 1.0)
+    before, _ = generate_schedule(features, limits, base)
+    assert [np.sign(m["params"]["dz"]) for m in moves(before)] == [(-1) ** i for i in range(len(moves(before)))]
+    assert not any(m["primitive"] == "hover" for m in before)
+    monkeypatch.setattr(gen, "VERTICAL_OVERSHOOT_RATIO", 1.25)
+    schedule, skipped = generate_schedule(features, limits, base)
+    mv = moves(schedule)
+    assert len(mv) >= 8 and all(m["params"]["dz"] > 0 for m in mv)
+    assert sum(m["primitive"] == "hover" for m in schedule) == len(mv) - 1
+    assert not any("altitude" in r["reason"] for r in kind(skipped, "rejected"))
+    assert validate_schedule(schedule, limits, base) == []
+    assert_schedule_ok(schedule, skipped, features, limits)
+
+
 def test_example_schedule_unchanged_at_normal_altitude():
     """At the default (mid-band) altitude no dip hits the band, so the fallback
     never fires: the checked-in example schedule is reproduced byte for byte."""
@@ -839,6 +913,74 @@ def test_missing_sections_and_centroid_default_to_first_palette_bass():
     schedule, _ = generate_schedule({"beats": beats}, loose_limits())
     assert moves(schedule)
     assert {m["primitive"] for m in moves(schedule)} == {PALETTES[0][0]}
+
+
+# --------------------------------------------------------------------------- #
+# Vertical-only mode (bounce / spin: what the Duckiematrix sim can score)
+# --------------------------------------------------------------------------- #
+VERTICAL_PRIMS = {"bounce", "spin", "hover"}
+CLIPS = ("heat_waves", "carrying_you", "neon")
+
+
+def test_vertical_palette_maps_bass_to_bounce_and_treble_to_spin():
+    assert VERTICAL_PALETTES == [("bounce", "spin")]
+
+
+@pytest.mark.parametrize("name", ["loose-120bpm-4sections", "loose-200bpm-stretch", "loose-tempo-ramp"])
+def test_vertical_only_emits_only_bounce_spin_hover(name):
+    features, limits = SCENARIOS[name]()
+    schedule, skipped = generate_schedule(features, limits, palettes=VERTICAL_PALETTES)
+    assert {m["primitive"] for m in schedule} <= VERTICAL_PRIMS
+    assert {m["primitive"] for m in moves(schedule)} == {"bounce", "spin"}
+    cent = np.asarray(features["centroid"])  # median is BASS (see make_features)
+    for m in moves(schedule):  # every section: bass -> bounce, treble -> spin (centroid at the accent)
+        treble = np.interp(m["t_peak"], cent[:, 0], cent[:, 1]) > BASS
+        assert m["primitive"] == ("spin" if treble else "bounce"), m
+    assert {r["primitive"] for r in skipped} <= VERTICAL_PRIMS
+    assert_schedule_ok(schedule, skipped, features, limits)
+
+
+def test_default_palettes_argument_is_the_full_palette():
+    features, limits = _example_features(), Limits.from_yaml(REPO_ROOT / "assets" / "config" / "limits.yaml")
+    assert generate_schedule(features, limits) == generate_schedule(features, limits, None, PALETTES)
+    assert generate_schedule(features, limits) != generate_schedule(features, limits, None, VERTICAL_PALETTES)
+
+
+@pytest.mark.parametrize("palettes", [[], [("bounce",)], [("bounce", "wobble")]], ids=["empty", "single", "unknown"])
+def test_bad_palettes_raise(palettes):
+    with pytest.raises(ValueError):
+        generate_schedule(make_features(beat_grid(1.0, 6.0, 0.5)), loose_limits(), palettes=palettes)
+
+
+@pytest.mark.parametrize("vertical", [False, True], ids=["full", "vertical"])
+@pytest.mark.parametrize("clip", CLIPS)
+def test_checked_in_clip_schedules_are_reproduced_and_valid(clip, vertical):
+    """assets/music/<clip>.schedule.json and <clip>.vertical.schedule.json are
+    the CLI output at the show's hover altitude (1.0 m), byte for byte, and pass
+    validate_schedule with the song end."""
+    features_path = REPO_ROOT / "assets" / "music" / f"{clip}_clip.features.json"
+    path = features_path.with_name(f"{clip}_clip.{'vertical.' if vertical else ''}schedule.json")
+    if not path.exists():
+        pytest.skip(f"{path.name} not created yet")
+    features = json.loads(features_path.read_text())
+    limits = Limits.from_yaml(REPO_ROOT / "assets" / "config" / "limits.yaml")
+    schedule, _ = generate_schedule(features, limits, 1.0, VERTICAL_PALETTES if vertical else None)
+    assert json.dumps(schedule, indent=2) == path.read_text()
+    assert validate_schedule(schedule, limits, 1.0, gen.song_end_of(features)) == []
+    if vertical:
+        assert {m["primitive"] for m in schedule} <= VERTICAL_PRIMS
+
+
+def test_cli_vertical_only(tmp_path, capsys):
+    feats = tmp_path / "features.json"
+    feats.write_text(json.dumps(make_features(beat_grid(1.0, 24.0, 0.5), treble=_treble_runs, sections=FOUR_SECTIONS)))
+    limits_path = _limits_yaml(tmp_path / "limits.yaml")
+    out = tmp_path / "schedule.json"
+    assert main([str(feats), "--limits", str(limits_path), "-o", str(out), "--vertical-only"]) == 0
+    schedule = json.loads(out.read_text())
+    assert {m["primitive"] for m in moves(schedule)} == {"bounce", "spin"}
+    assert {m["primitive"] for m in schedule} <= VERTICAL_PRIMS
+    assert validate_schedule(schedule, Limits.from_yaml(limits_path)) == []
 
 
 # --------------------------------------------------------------------------- #

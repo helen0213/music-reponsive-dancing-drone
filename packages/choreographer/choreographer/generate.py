@@ -4,6 +4,7 @@
 Plain script and importable module (no ROS). Usage:
 
     python generate.py features.json --limits assets/config/limits.yaml -o schedule.json
+    python generate.py features.json -o schedule.vertical.json --vertical-only   # bounce / spin only
 
 Mapping (see the constants below for the exact numbers)
 -------------------------------------------------------
@@ -14,6 +15,11 @@ Mapping (see the constants below for the exact numbers)
                       palette's first pattern, above it (treble-heavy) the second.
 * sections         -> palette. Each distinct section label gets one pair of
                       patterns (PALETTES), in order of first appearance.
+* vertical-only    -> ``palettes=VERTICAL_PALETTES`` (CLI ``--vertical-only``):
+                      one pair, bass-heavy -> bounce, treble-heavy -> spin, for
+                      every section. These are the only patterns the Duckiematrix
+                      sim can score (bounce on the bottom ToF, spin on IMU yaw);
+                      side_step and circle fly open loop there and drift.
 * reversals        -> see "Reversals"; a ``hover`` of at least HOVER_S is put
                       between two moves that reverse direction.
 * signs            -> side steps, circles and bounces alternate sign move to move
@@ -30,6 +36,10 @@ Mapping (see the constants below for the exact numbers)
                       yaw-rate limits hold; below the minimum amplitude, or if the
                       motion would leave the geofence / altitude band, a longer
                       stretch is tried and finally the beat is rejected.
+* altitude band    -> checked with VERTICAL_OVERSHOOT_RATIO: the vertical
+                      excursion may reach 1.25 x the commanded dz (Track A's
+                      measured overshoot), so base + 1.25 dz (up) and
+                      base - 1.25 |dz| (dip) must stay inside altitude min / max.
 
 Timing (slots built from the real beat times b_0 .. b_N-1)
 ----------------------------------------------------------
@@ -91,7 +101,7 @@ import argparse
 import json
 import sys
 from pathlib import Path
-from typing import Dict, List, Optional, Tuple
+from typing import Dict, List, Optional, Sequence, Tuple
 
 import numpy as np
 
@@ -112,6 +122,16 @@ PALETTES: List[Tuple[str, str]] = [  # (bass-heavy pick, treble-heavy pick) per 
     ("side_step", "spin"),
     ("circle", "spin"),
 ]
+# Vertical-only mode: bounce for bass-heavy beats (a short vertical punch, like a
+# kick), spin for treble-heavy beats (a sustained turn, like bright pads / melody),
+# the same bass / treble roles bounce and spin have in PALETTES. One pair, so
+# every section uses it (spin direction still flips at section changes).
+VERTICAL_PALETTES: List[Tuple[str, str]] = [("bounce", "spin")]
+# The altitude band is checked as if the vertical excursion were this many times
+# the commanded one. Track A (results/primitives/duckiematrix/parameter_sheet.md,
+# notes.md): ascend / descend / bounce overshoot by ~15 %, the pass limit is amp
+# ratio 1.25, and 3 of 20 runs exceeded it. Horizontal and yaw are not scaled.
+VERTICAL_OVERSHOOT_RATIO = 1.25
 STRETCH_BEATS = (1, 2, 4, 8)  # allowed move lengths in beats (1, then even numbers)
 HOVER_S = 0.15  # minimum hover between moves that reverse direction
 OVERLAP_SLACK_S = 0.025  # overlap with the previous move that is trimmed away instead of rejected
@@ -168,13 +188,17 @@ def _min_duration(limits: Limits, prim: str) -> float:
 
 
 def _hits_envelope(peaks, base_altitude: float, limits: Limits) -> Optional[str]:
-    """Reason string if a motion's swept extent leaves the geofence / altitude band."""
+    """Reason string if a motion's swept extent leaves the geofence / altitude band.
+
+    Vertical offsets are scaled by VERTICAL_OVERSHOOT_RATIO (offsets are relative
+    to the start, so offset_min <= 0 <= offset_max and the dip side grows too)."""
     lo, hi = peaks.offset_min, peaks.offset_max
     if hi[0] > limits.geofence_half_x + TOL or lo[0] < -limits.geofence_half_x - TOL:
         return "geofence x"
     if hi[1] > limits.geofence_half_y + TOL or lo[1] < -limits.geofence_half_y - TOL:
         return "geofence y"
-    if base_altitude + hi[2] > limits.altitude_max + TOL or base_altitude + lo[2] < limits.altitude_min - TOL:
+    z_hi, z_lo = VERTICAL_OVERSHOOT_RATIO * hi[2], VERTICAL_OVERSHOOT_RATIO * lo[2]
+    if base_altitude + z_hi > limits.altitude_max + TOL or base_altitude + z_lo < limits.altitude_min - TOL:
         return "altitude"
     return None
 
@@ -298,15 +322,25 @@ def _slot_points(beats: np.ndarray) -> np.ndarray:
 
 
 def generate_schedule(
-    features: dict, limits: Limits, base_altitude: Optional[float] = None
+    features: dict,
+    limits: Limits,
+    base_altitude: Optional[float] = None,
+    palettes: Optional[Sequence[Tuple[str, str]]] = None,
 ) -> Tuple[List[dict], List[dict]]:
     """Returns (schedule, skipped).
+
+    ``palettes``: (bass-heavy pick, treble-heavy pick) pairs, one per section
+    label in order of first appearance (cycled); None = PALETTES (the full
+    palette), VERTICAL_PALETTES = bounce / spin only.
 
     ``skipped`` lists every beat that is not a move's ``t_peak``, each with a
     ``reason`` and ``kind``: "absorbed" (covered by a stretched move) or
     "rejected" (no move fits there)."""
     if base_altitude is None:
         base_altitude = 0.5 * (limits.altitude_min + limits.altitude_max)
+    pals = list(PALETTES if palettes is None else palettes)
+    if not pals or any(len(p) != 2 or set(p) - set(AMPLITUDE_RANGE) for p in pals):
+        raise ValueError(f"palettes must be non-empty (bass, treble) pairs of {sorted(AMPLITUDE_RANGE)}: {pals}")
     beats = np.asarray(features.get("beats", []), dtype=float)
     if len(beats) < 2:
         return [], []
@@ -323,7 +357,7 @@ def generate_schedule(
         labels.setdefault(lab, len(labels))
 
     def pick(t: float) -> str:
-        pal = PALETTES[_section_index(sections, t, labels) % len(PALETTES)]
+        pal = pals[_section_index(sections, t, labels) % len(pals)]
         return pal[1] if cent_at(t) > cent_median else pal[0]
 
     schedule: List[dict] = []
@@ -480,12 +514,18 @@ def main(argv=None) -> int:
     ap.add_argument("--limits", default=str(_default_limits_path()), help="limits.yaml")
     ap.add_argument("-o", "--out", default="schedule.json", help="output schedule.json")
     ap.add_argument("--base-altitude", type=float, default=None, help="hover altitude the moves are relative to, m")
+    ap.add_argument(
+        "--vertical-only",
+        action="store_true",
+        help="use only bounce (bass) and spin (treble): the moves the Duckiematrix sim can score",
+    )
     args = ap.parse_args(argv)
 
     with open(args.features) as f:
         features = json.load(f)
     limits = Limits.from_yaml(args.limits)
-    schedule, skipped = generate_schedule(features, limits, args.base_altitude)
+    palettes = VERTICAL_PALETTES if args.vertical_only else None
+    schedule, skipped = generate_schedule(features, limits, args.base_altitude, palettes)
     problems = validate_schedule(schedule, limits, args.base_altitude, song_end_of(features))
     if problems:  # should never happen; refuse to write an unsafe schedule
         print("Generated schedule violates limits:\n  " + "\n  ".join(problems), file=sys.stderr)
