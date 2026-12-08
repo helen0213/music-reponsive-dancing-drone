@@ -65,7 +65,7 @@ def run_from_mac(root, out, heat_waves=False):
             for file in (root / folder).glob("*.py"):
                 archive.add(file, arcname=str(file.relative_to(root)))
         if heat_waves:
-            for path in ("assets/music/heat_waves_clip.vertical.schedule.json", "assets/config/latency.yaml", "assets/config/limits.yaml"):
+            for path in ("assets/music/heat_waves_clip.bounce.schedule.json", "assets/config/latency.yaml", "assets/config/limits.yaml"):
                 archive.add(root / path, arcname=path)
         for file in ("tests/duckiematrix_playback.py", "tests/duckiematrix_config/latency.yaml",
                      "assets/schemas/part_d_bounces.json"):

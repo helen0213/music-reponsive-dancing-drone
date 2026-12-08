@@ -5,6 +5,7 @@ Plain script and importable module (no ROS). Usage:
 
     python generate.py features.json --limits assets/config/limits.yaml -o schedule.json
     python generate.py features.json -o schedule.vertical.json --vertical-only   # bounce / spin only
+    python generate.py features.json -o schedule.bounce.json --bounce-only       # bounces only
 
 Mapping (see the constants below for the exact numbers)
 -------------------------------------------------------
@@ -15,11 +16,23 @@ Mapping (see the constants below for the exact numbers)
                       palette's first pattern, above it (treble-heavy) the second.
 * sections         -> palette. Each distinct section label gets one pair of
                       patterns (PALETTES), in order of first appearance.
+* downbeats        -> palette rotation: inside a section occurrence the palette
+                      moves on to the next pair every ROTATE_BARS (4) bars, counted
+                      in downbeats from the section's first downbeat (fallback
+                      without ``downbeats``: every 4th beat from the first). So a
+                      one-section song still uses several pairs; a section change
+                      still switches palette, and a repeated section label starts
+                      again from its own pair (choruses repeat their moves).
 * vertical-only    -> ``palettes=VERTICAL_PALETTES`` (CLI ``--vertical-only``):
                       one pair, bass-heavy -> bounce, treble-heavy -> spin, for
-                      every section. These are the only patterns the Duckiematrix
-                      sim can score (bounce on the bottom ToF, spin on IMU yaw);
-                      side_step and circle fly open loop there and drift.
+                      every section. These need no horizontal position (bounce
+                      on the bottom ToF, spin on IMU yaw): the fallback. With the
+                      sim's true-pose hold side_step and circle are scored too,
+                      so the full-palette schedules are the demo.
+* bounce-only      -> ``palettes=BOUNCE_PALETTES`` (CLI ``--bounce-only``):
+                      bounces on every beat, for Track D's vertical sync demo
+                      on the LX altitude PID (``tests/duckiematrix_playback.py
+                      --heat-waves``), which can only fly z.
 * reversals        -> see "Reversals"; a ``hover`` of at least HOVER_S is put
                       between two moves that reverse direction.
 * signs            -> side steps, circles and bounces alternate sign move to move
@@ -54,9 +67,10 @@ Timing (slots built from the real beat times b_0 .. b_N-1)
   *shorter* side of the slot, so when the tempo drifts or the beat tracker
   jitters, the move is slightly shorter than its slot (a short still gap at
   one end) instead of overlapping a neighbour or moving the accent off the beat.
-* Moves are placed greedily: the first beat not yet danced, absorbed or
-  rejected gets the shortest stretch (1, 2, 4, then 8 beats) that fits;
-  if none fits it is rejected with a reason.
+* Moves are placed from left to right: the first beat not yet danced, absorbed
+  or rejected gets the shortest stretch (1, 2, 4, 8 beats; circles also 16,
+  see SIXTEEN_BEAT_PATTERNS) that fits, unless the lookahead below picks a
+  longer one; if none fits it is rejected with a reason.
 * Because slots tile, jitter cannot make moves overlap. Any remaining overlap
   with the previous move (float rounding) of up to OVERLAP_SLACK_S is removed
   by trimming the new move symmetrically about its accent; a larger overlap
@@ -72,6 +86,29 @@ Timing (slots built from the real beat times b_0 .. b_N-1)
   after song_end is trimmed symmetrically to end exactly on it; a longer
   overrun means that stretch does not fit ("past end of song"). Longer
   stretches end even later, so the beat ends up rejected with that reason.
+
+Lookahead (LOOKAHEAD = True)
+----------------------------
+The plain greedy rule starves long moves: a circle or side step needs its
+accent in the middle of a long slot, but the shortest move that fits (usually
+a bounce) starts first and moves the grid. The pattern of each stretch is
+still read at its accent beat, so the lookahead only chooses the stretch
+length (and so the accent beat), never a pattern the music did not pick.
+
+* It acts only when the shortest stretch from beat i would repeat the previous
+  move's pattern. It then looks for a "fresh long move": a pattern different
+  from the previous one that needs that many beats, i.e. it does not fit even
+  at its smallest amplitude in the next shorter stretch centred on the same
+  accent (min duration or kinematic limits, ignoring the neighbours). Moves
+  that would fit shorter (e.g. everything under loose limits) never trigger it.
+  1. A longer stretch from beat i that places a fresh long move: the shortest one.
+  2. Else, if beat i is not a downbeat, the next downbeat is less than a bar
+     away and the default stretch would run over it: the shortest fresh long
+     move starting on that downbeat. The beats before it are left out
+     ("rejected", reason "left out: lookahead starts ... on the downbeat at t").
+     A stretch of 4, 8 or 16 beats from a downbeat ends on a downbeat, so the
+     moves stay on the bar grid and their accents land on strong beats.
+  3. Else the shortest stretch, as before.
 
 Reversals
 ---------
@@ -126,14 +163,32 @@ PALETTES: List[Tuple[str, str]] = [  # (bass-heavy pick, treble-heavy pick) per 
 # Vertical-only mode: bounce for bass-heavy beats (a short vertical punch, like a
 # kick), spin for treble-heavy beats (a sustained turn, like bright pads / melody),
 # the same bass / treble roles bounce and spin have in PALETTES. One pair, so
-# every section uses it (spin direction still flips at section changes).
+# every section uses it and palette rotation changes nothing (spin direction
+# still flips at section changes); the lookahead still applies.
 VERTICAL_PALETTES: List[Tuple[str, str]] = [("bounce", "spin")]
+# Bounces only: for the LX altitude-PID sync demo, which flies z and nothing else.
+BOUNCE_PALETTES: List[Tuple[str, str]] = [("bounce", "bounce")]
 # The altitude band is checked as if the vertical excursion were this many times
 # the commanded one. Track A (results/primitives/duckiematrix/parameter_sheet.md,
 # notes.md): ascend / descend / bounce overshoot by ~15 %, the pass limit is amp
 # ratio 1.25, and 3 of 20 runs exceeded it. Horizontal and yaw are not scaled.
 VERTICAL_OVERSHOOT_RATIO = 1.25
-STRETCH_BEATS = (1, 2, 4, 8)  # allowed move lengths in beats (1, then even numbers)
+STRETCH_BEATS = (1, 2, 4, 8, 16)  # allowed move lengths in beats (1, then even numbers)
+# 16 beats only for these patterns. Circle is the only one whose measured
+# minimum (4.0 s) is longer than 8 beats above 120 bpm (8 beats = 3.0 s at
+# 160 bpm); 16 beats are 6.0 s at 160 bpm, 7.4 s at 130 bpm, one 4-bar phrase.
+# Every other pattern fits in 8 beats up to ~160 bpm, and a 6 s bounce or side
+# step would look slower than the music, so they stay at 8 beats at most.
+SIXTEEN_BEAT_PATTERNS = ("circle",)
+# Palette rotation: inside a section the palette advances by one every
+# ROTATE_BARS bars (counted in downbeats from the section's first downbeat).
+# 4 bars is the usual phrase length in pop music; at 115-160 bpm it is 6-8.5 s,
+# 2-4 moves, long enough for the bass / treble pair to repeat, short enough
+# that a 25 s one-section clip still goes through about four palettes.
+# 0 = no rotation (one palette per section label, the old behaviour).
+ROTATE_BARS = 4
+BEATS_PER_BAR = 4  # without features["downbeats"], every 4th beat from the first is a downbeat
+LOOKAHEAD = True  # False = plain greedy (always the shortest stretch that fits)
 HOVER_S = 0.15  # minimum hover between moves that reverse direction
 OVERLAP_SLACK_S = 0.025  # overlap with the previous move that is trimmed away instead of rejected
 DEFAULT_MIN_DURATION_S = 0.5  # used if limits.yaml has no entry for a primitive
@@ -169,6 +224,28 @@ def _section_occurrence(sections, t: float) -> int:
         if start <= t < end:
             return i
     return len(sections) - 1 if sections else 0
+
+
+def _downbeat_times(features: dict, beats: np.ndarray) -> np.ndarray:
+    """Sorted downbeat times: features["downbeats"], or every BEATS_PER_BAR-th
+    beat from the first one if that is missing or empty."""
+    db = features.get("downbeats") or []
+    if len(db) == 0:
+        return np.asarray(beats[::BEATS_PER_BAR], dtype=float)
+    return np.sort(np.asarray(db, dtype=float))
+
+
+def _downbeat_index(downbeats: np.ndarray, beats: np.ndarray) -> set:
+    """Indices of the beats that are downbeats (nearest beat within a quarter of
+    the median beat gap; Track B's downbeats are a subset of the beats)."""
+    gaps = np.diff(beats)
+    tol = 0.25 * float(np.median(gaps)) if len(gaps) else 0.0
+    out = set()
+    for d in downbeats:
+        k = int(np.argmin(np.abs(beats - d)))
+        if abs(beats[k] - d) <= tol + TOL:
+            out.add(k)
+    return out
 
 
 def _amplitude(prim: str, rms: float) -> float:
@@ -339,12 +416,14 @@ def generate_schedule(
     """Returns (schedule, skipped).
 
     ``palettes``: (bass-heavy pick, treble-heavy pick) pairs, one per section
-    label in order of first appearance (cycled); None = PALETTES (the full
-    palette), VERTICAL_PALETTES = bounce / spin only.
+    label in order of first appearance (cycled), advanced by one every
+    ROTATE_BARS bars inside a section; None = PALETTES (the full palette),
+    VERTICAL_PALETTES = bounce / spin only (one pair, so rotation changes nothing).
 
     ``skipped`` lists every beat that is not a move's ``t_peak``, each with a
     ``reason`` and ``kind``: "absorbed" (covered by a stretched move) or
-    "rejected" (no move fits there)."""
+    "rejected" (no move fits there, or left out by the lookahead to start a
+    long move on the next downbeat)."""
     if base_altitude is None:
         base_altitude = 0.5 * (limits.altitude_min + limits.altitude_max)
     pals = list(PALETTES if palettes is None else palettes)
@@ -365,9 +444,57 @@ def generate_schedule(
     for _, _, lab in sections:
         labels.setdefault(lab, len(labels))
 
+    downbeats = _downbeat_times(features, beats)
+    downbeat_index = _downbeat_index(downbeats, beats)
+
+    def palette_at(t: float) -> int:
+        """Section label's palette, advanced by one every ROTATE_BARS bars
+        (downbeats) counted from the first downbeat of the section occurrence."""
+        if sections:
+            start = float(sections[_section_occurrence(sections, t)][0])
+            n_db = int(np.searchsorted(downbeats, t + TOL, side="right") - np.searchsorted(downbeats, start - TOL))
+        else:
+            n_db = int(np.searchsorted(downbeats, t + TOL, side="right"))
+        block = max(0, n_db - 1) // ROTATE_BARS if ROTATE_BARS else 0
+        return (_section_index(sections, t, labels) + block) % len(pals)
+
     def pick(t: float) -> str:
-        pal = pals[_section_index(sections, t, labels) % len(pals)]
+        pal = pals[palette_at(t)]
         return pal[1] if cent_at(t) > cent_median else pal[0]
+
+    shortest_cache: Dict[str, float] = {}
+
+    def shortest_duration(prim: str) -> float:
+        """Shortest duration ``prim`` can have at its smallest amplitude: its
+        min duration, or what the kinematic limits need (velocity and yaw rate
+        scale with 1/T, acceleration with 1/T^2)."""
+        if prim not in shortest_cache:
+            pk = build_motion(prim, _make_params(prim, AMPLITUDE_RANGE[prim][0], 1.0), 1.0).peaks()
+            cap = AMPLITUDE_SAFETY
+            t_lim = max(
+                pk.velocity / (cap * limits.max_velocity),
+                (pk.acceleration / (cap * limits.max_accel)) ** 0.5,
+                pk.yaw_rate_dps / (cap * limits.max_yaw_rate),
+            )
+            shortest_cache[prim] = max(_min_duration(limits, prim), t_lim)
+        return shortest_cache[prim]
+
+    def centred_slot(k: int, n_beats: int) -> float:
+        """Longest move an n-beat slot centred on beat k allows (accent rule), 0 if none."""
+        if n_beats == 1:
+            lo, hi = float(mids[k]), float(mids[k + 1])
+        elif k - n_beats // 2 < 0 or k + n_beats // 2 > n_total - 1:
+            return 0.0
+        else:
+            lo, hi = float(beats[k - n_beats // 2]), float(beats[k + n_beats // 2])
+        return 2.0 * min(float(beats[k]) - lo, hi - float(beats[k]))
+
+    def needs_stretch(prim: str, k: int, n_beats: int) -> bool:
+        """True if ``prim`` accented on beat k needs an n-beat stretch: the next
+        shorter stretch centred on k is too short for it even at its smallest
+        amplitude."""
+        shorter = [m for m in STRETCH_BEATS if m < n_beats]
+        return bool(shorter) and shortest_duration(prim) > centred_slot(k, shorter[-1]) + TOL
 
     schedule: List[dict] = []
     skipped: List[dict] = []
@@ -453,10 +580,11 @@ def generate_schedule(
             return None, envelope
         return (b - half, dur, amp, sign, motion, reversal), None
 
-    i = 0
-    while i < n_total:
-        own_prim = pick(float(beats[i]))
-        why_not, why_prim, chosen = None, own_prim, None
+    def options_from(i: int):
+        """Every stretch starting on beat i that fits, shortest first, as
+        (prim, n_beats, k, covered, move); plus (reason, prim) of the last
+        stretch that did not fit (for the rejection message)."""
+        fits, why_not, why_prim = [], None, None
         for n_beats in STRETCH_BEATS:
             if n_beats == 1:
                 k, lo, hi, covered = i, float(mids[i]), float(mids[i + 1]), [i]
@@ -468,17 +596,59 @@ def generate_schedule(
                 k = i + n_beats // 2
                 lo, hi, covered = float(beats[i]), float(beats[i + n_beats]), list(range(i, i + n_beats))
             prim = pick(float(beats[k]))
+            if n_beats > 8 and prim not in SIXTEEN_BEAT_PATTERNS:  # 16 beats: circles only
+                continue
             move, why = try_candidate(prim, n_beats, k, lo, hi)
             if move is not None:
-                chosen = (prim, n_beats, k, covered, move)
-                break
-            why_not, why_prim = why, prim
+                fits.append((prim, n_beats, k, covered, move))
+            else:
+                why_not, why_prim = why, prim
+        return fits, why_not, why_prim
+
+    def fresh_long(fit) -> bool:
+        """Lookahead test: the fit places a pattern other than the previous
+        move's, and it is a long move that needs this many beats (see
+        ``needs_stretch``), so it would be starved if a shorter move came first."""
+        prim, n_beats, k = fit[0], fit[1], fit[2]
+        return prev_prim is not None and prim != prev_prim and needs_stretch(prim, k, n_beats)
+
+    def choose(i: int, fits):
+        """(fit, first beat of the move) for the stretch to place from beat i,
+        or (None, i) if nothing fits. See "Lookahead" in the module docstring."""
+        if not fits:
+            return None, i
+        first = fits[0]  # the shortest stretch (the plain greedy choice)
+        if not LOOKAHEAD or prev_prim is None or first[0] != prev_prim:
+            return first, i
+        # (1) a longer stretch from beat i that places a fresh long move
+        longer = next((f for f in fits[1:] if fresh_long(f)), None)
+        if longer is not None:
+            return longer, i
+        # (2) the same from the next downbeat, if it is less than a bar ahead and
+        #     the default move would run over it; the beats before it are left out
+        j = next((j for j in range(i + 1, min(n_total, i + BEATS_PER_BAR)) if j in downbeat_index), None)
+        if j is not None and i not in downbeat_index and j < i + first[1]:
+            on_downbeat = next((f for f in options_from(j)[0] if fresh_long(f)), None)
+            if on_downbeat is not None:
+                return on_downbeat, j
+        return first, i
+
+    i = 0
+    prev_prim: Optional[str] = None  # pattern of the last placed move
+    while i < n_total:
+        own_prim = pick(float(beats[i]))
+        fits, why_not, why_prim = options_from(i)
+        chosen, start = choose(i, fits)
         if chosen is None:
+            why_prim = why_prim or own_prim
             if why_prim != own_prim:
                 why_not = f"{why_not} (as {why_prim})"
             skip(beats[i], own_prim, why_not, "rejected")
             i += 1
             continue
+        for j in range(i, start):  # lookahead (2): beats before the downbeat
+            why = f"left out: lookahead starts a {chosen[1]}-beat {chosen[0]} on the downbeat at {round(float(beats[start]), 4)}s"
+            skip(beats[j], pick(float(beats[j])), why, "rejected")
 
         prim, n_beats, k, covered, (t_start, dur, amp, sign, motion, reversal) = chosen
         if reversal and t_start - prev_end > TOL:
@@ -513,6 +683,7 @@ def generate_schedule(
         queue_end = t_start + dur - leads.get(prim, 0.0) + queue_margin
         prev_end = t_start + dur
         prev_motion = motion
+        prev_prim = prim
         i = covered[-1] + 1
 
     skipped.sort(key=lambda r: r["t"])
@@ -532,18 +703,24 @@ def main(argv=None) -> int:
     ap.add_argument("--limits", default=str(_default_limits_path()), help="limits.yaml")
     ap.add_argument("-o", "--out", default="schedule.json", help="output schedule.json")
     ap.add_argument("--latency", default=str(_default_limits_path().with_name("latency.yaml")))
-    ap.add_argument("--base-altitude", type=float, default=0.7, help="hover altitude the moves are relative to, m")
-    ap.add_argument(
+    ap.add_argument("--base-altitude", type=float, default=0.8, help="hover altitude the moves are relative to, m")
+    only = ap.add_mutually_exclusive_group()
+    only.add_argument(
         "--vertical-only",
         action="store_true",
-        help="use only bounce (bass) and spin (treble): the moves the Duckiematrix sim can score",
+        help="use only bounce (bass) and spin (treble): the fallback that needs no horizontal position",
+    )
+    only.add_argument(
+        "--bounce-only",
+        action="store_true",
+        help="use only bounce: for the altitude-PID sync demo (tests/duckiematrix_playback.py --heat-waves)",
     )
     args = ap.parse_args(argv)
 
     with open(args.features) as f:
         features = json.load(f)
     limits = Limits.from_yaml(args.limits)
-    palettes = VERTICAL_PALETTES if args.vertical_only else None
+    palettes = VERTICAL_PALETTES if args.vertical_only else BOUNCE_PALETTES if args.bounce_only else None
     with open(args.latency) as f:
         # Common audio/link offsets cancel between two sequential commands.
         leads = {key: float(ms) / 1000 for key, ms in yaml.safe_load(f)["response_ms"].items()}

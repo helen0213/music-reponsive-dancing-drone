@@ -40,7 +40,7 @@ def generate_launch_description():
         [
             DeclareLaunchArgument("config_path", default_value=os.path.join(PROJECT, "assets", "config")),
             DeclareLaunchArgument("flight_profile", default_value="sim"),
-            DeclareLaunchArgument("hover_altitude", default_value="0.7"),
+            DeclareLaunchArgument("hover_altitude", default_value="0.8"),
             DeclareLaunchArgument("enforce_limits", default_value="true"),
             DeclareLaunchArgument("true_pose", default_value="true",
                                   description="Duckiematrix only: hold position on the simulator's true pose "

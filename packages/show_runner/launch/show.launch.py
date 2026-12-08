@@ -41,15 +41,15 @@ def generate_launch_description():
         [
             DeclareLaunchArgument(
                 "schedule_path",
-                default_value=os.path.join(PROJECT, "assets", "music", "heat_waves_clip.vertical.schedule.json"),
-                description="schedule.json to play (default: Heat Waves vertical).",
+                default_value=os.path.join(PROJECT, "assets", "music", "heat_waves_clip.schedule.json"),
+                description="schedule.json to play (default: Heat Waves full palette, the demo).",
             ),
             DeclareLaunchArgument(
                 "config_path",
                 default_value=os.path.join(PROJECT, "assets", "config"),
                 description="Directory containing limits.yaml and latency.yaml.",
             ),
-            DeclareLaunchArgument("hover_altitude", default_value="0.7", description="Takeoff altitude, m."),
+            DeclareLaunchArgument("hover_altitude", default_value="0.8", description="Takeoff altitude, m."),
             DeclareLaunchArgument("range_topic", default_value="/" + os.environ.get("VEHICLE_NAME", "dd24")
                                   + "/bottom_tof_driver_node/range"),
             DeclareLaunchArgument("log_dir", default_value="", description="Where the player writes its CSV log."),

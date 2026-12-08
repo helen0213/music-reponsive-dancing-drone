@@ -52,8 +52,8 @@ def run(out, heat_waves=False):
     from show_runner.player_node import PlayerNode
     from show_runner.safety_node import SafetyNode
 
-    hover_altitude = 0.7 if heat_waves else 0.5
-    schedule = ROOT / "assets/music/heat_waves_clip.vertical.schedule.json" if heat_waves else FIXTURE
+    hover_altitude = 0.8 if heat_waves else 0.5  # heat_waves: the show altitude the schedule is generated for
+    schedule = ROOT / "assets/music/heat_waves_clip.bounce.schedule.json" if heat_waves else FIXTURE
     fixture = json.loads(schedule.read_text())
     if any(m["primitive"] not in ("bounce", "hover") for m in fixture):
         raise ValueError("This checkpoint measures vertical bounces only.")

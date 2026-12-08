@@ -41,7 +41,7 @@ signal, and the safety node can still land the drone if the link drops.
 | `libraries/music_tools` | Laptop-only tools: `analyze.py`, `sync_eval.py`, `listen_sync.py` (plain Python, not in the drone image; see its `requirements.txt`) |
 | `assets/config` | `limits.yaml`, `latency.yaml`, `flight.yaml` (controller gains, `sim` / `physical`) |
 | `assets/schemas` | Example `features.json` / `schedule.json` |
-| `assets/music` | Three WAV clips, their generated `*.features.json` analyses and `*.schedule.json` / `*.vertical.schedule.json` choreographies |
+| `assets/music` | Three WAV clips, their generated `*.features.json` analyses and `*.schedule.json` / `*.vertical.schedule.json` choreographies (plus `heat_waves_clip.bounce.schedule.json` for the PID sync demo) |
 | `launchers/` | `default.sh` (show), `primitives.sh` (primitives_node + actions) |
 | `results/` | Duckiematrix runs (Part D), Track A model calibration and parameter sheets |
 | `tests/` | pytest tests, Track B unittest checks, and playback validation scripts |
@@ -179,19 +179,35 @@ Each clip in `assets/music` has two generated schedules:
 
 | File | Moves | Use |
 | --- | --- | --- |
-| `<clip>.schedule.json` | full palette: bounce, side_step, circle, spin | the show |
-| `<clip>.vertical.schedule.json` | bounce (bass-heavy beats) and spin (treble-heavy beats) only | fallback: bounce is measured on the bottom ToF and spin on IMU yaw, so it needs no horizontal position. With the true-pose hold (the default in `show.launch.py`, see Part A) side_step and circle hold position too, so the full schedule can be flown in the sim |
+| `<clip>.schedule.json` | full palette: bounce, side_step, circle, spin | **the demo**: with the true-pose hold (the default in `show.launch.py`, see Part A) side_step and circle hold position and are scored in the sim |
+| `<clip>.vertical.schedule.json` | bounce (bass-heavy beats) and spin (treble-heavy beats) only | **fallback**: bounce is measured on the bottom ToF and spin on IMU yaw, so it needs no horizontal position (no true pose, or the physical drone) |
+| `heat_waves_clip.bounce.schedule.json` | bounces only (`--bounce-only`) | Part D's Heat Waves sync demo on the LX altitude PID, which can only fly z |
 
-Both are generated for the show's hover altitude, 0.7 m (`hover_altitude` in
-`show.launch.py`, the Track A sim measurement height). Flying at a different
-altitude needs a schedule generated with that `--base-altitude`. To regenerate
-(no ROS needed, NumPy and PyYAML only), e.g. for heat_waves:
+How moves are chosen: the beat times give the slots, energy the amplitude, the
+spectral centroid at the accent beat picks the bass or treble pattern of the
+current palette pair, and the section label picks the pair. Inside a section the
+pair rotates every 4 bars (on `downbeats`), so a one-section song still uses
+several pairs. A lookahead takes a longer stretch, or starts on the next
+downbeat, when that places a long move (circle, side step, spin) that the
+shortest stretch would starve; circles may span 16 beats. Details:
+`generate.py`'s docstring and `OPEN_QUESTIONS.md` (#12, #13).
+
+Both files are generated for the show's hover altitude, **0.8 m** (`hover_altitude`
+in `show.launch.py`, the `--base-altitude` default; at 0.7 m the deeper dips
+did not fit above the 0.5 m floor with the 1.25 overshoot margin and became
+up-bounces with hovers). Flying at a different altitude needs a schedule
+generated with that `--base-altitude`. The CLI reads `assets/config/limits.yaml`
+(measured minimum durations) and `assets/config/latency.yaml` (each move's
+lead) by default. To regenerate (no ROS needed, NumPy and PyYAML only), e.g.
+for heat_waves:
 
 ```sh
 python3 packages/choreographer/choreographer/generate.py assets/music/heat_waves_clip.features.json \
-  --base-altitude 0.7 -o assets/music/heat_waves_clip.schedule.json
+  -o assets/music/heat_waves_clip.schedule.json
 python3 packages/choreographer/choreographer/generate.py assets/music/heat_waves_clip.features.json \
-  --base-altitude 0.7 --vertical-only -o assets/music/heat_waves_clip.vertical.schedule.json
+  --vertical-only -o assets/music/heat_waves_clip.vertical.schedule.json
+python3 packages/choreographer/choreographer/generate.py assets/music/heat_waves_clip.features.json \
+  --bounce-only -o assets/music/heat_waves_clip.bounce.schedule.json
 ```
 
 The CLI refuses to write a schedule that fails its own validation (limits,
@@ -200,8 +216,9 @@ and FIFO availability at compensated send times). Allow 100 ms between jobs
 for the two 20 Hz ticks used to complete and dispatch adjacent moves.
 `tests/test_choreographer.py` checks that the checked-in files match the
 generator byte for byte, so regenerate them after changing the generator,
-`limits.yaml` or a `features.json`. Play one with
-`ros2 launch show_runner show.launch.py schedule_path:=$PWD/assets/music/<clip>.vertical.schedule.json`.
+`limits.yaml`, `latency.yaml` or a `features.json`. Play one with
+`ros2 launch show_runner show.launch.py schedule_path:=$PWD/assets/music/<clip>.schedule.json`
+(the launch default is the Heat Waves full-palette file, the demo).
 
 ## Part A: movement primitives
 
@@ -247,7 +264,8 @@ ros2 action send_goal /primitives/land drone_interfaces/action/Primitive '{}'
 
 ### Checkpoint: 10 runs in the sim and the parameter sheet
 
-`sim_runner` takes off to 0.7 m and flies hover, ascend, descend, bounce, yaw,
+`sim_runner` takes off to 0.8 m (`--altitude`; the checked-in results were
+flown at 0.7 m) and flies hover, ascend, descend, bounce, yaw,
 spin, translate, side_step and circle (`--runs N` times; `--primitives` picks
 a subset). Each move is recorded
 (reference, bottom ToF, IMU yaw, thrust, tilt) and the runner writes
@@ -317,11 +335,8 @@ Gains: `sim` profile (k 0.70, kp 0.10, ki 0.05, kd 0.05).
 
 * The accent lags are in `assets/config/latency.yaml` (`response_ms`), where
   the show player uses them to send each move early.
-* **Minimum durations for Track C to adopt:** bounce 1.5 s and yaw 1.5 s. They
-  are not yet in `limits.yaml`. Adopting them changes the checked-in example
-  schedule (`test_example_schedule_unchanged_at_normal_altitude`). The four
-  `test_jittered_beats_do_not_drop_moves` cases also fail: with the slower
-  bounce, beat jitter flips some 2-beat / 4-beat stretch decisions.
+* **Minimum durations:** bounce 1.5 s and yaw 1.5 s, adopted in `limits.yaml`
+  by Track C (2026-12-03, `OPEN_QUESTIONS.md` #16).
 * **Known limitation, vertical overshoot:** ascend, descend and bounce overshoot
   by about 15 %, and 3 of 20 runs went over the 1.25 amplitude limit. Changing
   `kd` only trades one move against another: at 0.08, ascend and descend are
@@ -345,8 +360,8 @@ Hold gains: `xy_kp` 1.2, `xy_kd` 0.6, `xy_lead_s` 0.3, `xy_ff` 0.7.
 | circle r 20 cm / 6 s | 406 ± 48 ms | 1.07 | 3.1 cm | 10/10 | 4.0 s |
 
 * The accent lags are in `assets/config/latency.yaml` (`response_ms`).
-* **Minimum durations for Track C to adopt:** translate 1.0 s, side_step
-  2.0 s, circle 4.0 s (not yet in `limits.yaml`).
+* **Minimum durations:** translate 1.0 s, side_step 2.0 s, circle 4.0 s,
+  adopted in `limits.yaml` by Track C (2026-12-08).
 * Without the hold the drone drifted 8 m in a 40 s flight; with it, a 75 s
   hover stayed within 1.8 cm of the takeoff point.
 
@@ -477,7 +492,10 @@ afplay. Keep the Mac and workbench clocks synchronized. Reported offsets
 compare ToF peaks with the scheduled audio clock; speaker output latency is
 unmeasured. This mode runs without a phone or microphone.
 
-The music demo uses the checked-in 0.7 m Heat Waves vertical schedule and
+The music demo uses the checked-in Heat Waves bounce-only schedule
+(`assets/music/heat_waves_clip.bounce.schedule.json`, generated for the show's
+0.8 m hover, which this script now also flies; the PID can only fly z, so the
+vertical and full schedules with spins are for `show.launch.py`) and
 the 201 ms bounce lead from assets/config/latency.yaml. Track A measured
 this lead with its own backend. Repeat the simulation to measure sync on
 the piddemo PID. The three-bounce calibration fixture keeps its original

@@ -258,7 +258,7 @@ def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--out", required=True, help="Output folder (traces/ + parameter sheet)")
     ap.add_argument("--runs", type=int, default=10)
-    ap.add_argument("--altitude", type=float, default=0.7, help="Hover height for the tests, m")
+    ap.add_argument("--altitude", type=float, default=0.8, help="Hover height for the tests, m")
     ap.add_argument("--takeoff-s", type=float, default=6.0)
     ap.add_argument("--sweep", action="store_true", help="Also fly the duration sweep (minimum duration)")
     ap.add_argument("--primitives", nargs="*", help="Only these primitives")

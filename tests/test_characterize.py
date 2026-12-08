@@ -126,12 +126,12 @@ def test_model_sheet_and_apply(tmp_path):
 
 
 def test_runner_plan_stays_in_envelope():
-    """Replaying each step's net offset from 0.7 m stays inside limits.yaml."""
+    """Replaying each step's net offset from sim_runner's default 0.8 m hover stays inside limits.yaml."""
     from drone_primitives.primitives import build_motion
 
     lim = Limits.from_yaml(REPO / "assets/config/limits.yaml")
     for seq in (run_sequence() * 2, sweep_sequence()):
-        pos = np.array([0.0, 0.0, 0.7])
+        pos = np.array([0.0, 0.0, 0.8])
         for name, params, duration, _ in seq:
             m = build_motion(name, params, duration)
             pk = m.peaks()
@@ -139,7 +139,7 @@ def test_runner_plan_stays_in_envelope():
             assert pos[2] + pk.offset_max[2] <= lim.altitude_max + 1e-9, (name, params)
             assert np.all(np.abs(pos[:2] + pk.offset_max[:2]) <= 1.0) and np.all(np.abs(pos[:2] + pk.offset_min[:2]) <= 1.0)
             pos = pos + m.final_offset[0]
-        assert np.allclose(pos, [0, 0, 0.7], atol=1e-9)  # comes back where it started
+        assert np.allclose(pos, [0, 0, 0.8], atol=1e-9)  # comes back where it started
 
 
 def test_runner_scores_ten_runs_of_each_primitive():

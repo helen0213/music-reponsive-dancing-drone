@@ -25,6 +25,7 @@ from choreographer.generate import (
     REVERSAL_DOT,
     VERTICAL_OVERSHOOT_RATIO,
     VERTICAL_PALETTES,
+    BOUNCE_PALETTES,
     generate_schedule,
     main,
     validate_schedule,
@@ -39,6 +40,11 @@ EPS = 2e-4  # emitted times are rounded to 4 decimals
 KINDS = {"absorbed", "rejected"}
 SERIES_HZ = 20.0
 BASS, TREBLE = 800.0, 3000.0
+# One palette pair: palette rotation (every ROTATE_BARS bars) cannot change the
+# pattern, for tests about stretching / signs of one pattern.
+FIRST_PAIR = [PALETTES[0]]  # (bounce, side_step)
+CIRCLE_PAIR = [PALETTES[1]]  # (bounce, circle)
+SHOW_ALTITUDE = 0.8  # show.launch.py hover_altitude = generate.py --base-altitude default
 
 
 # --------------------------------------------------------------------------- #
@@ -161,7 +167,7 @@ def slots_of(m: dict, beats) -> list:
             full = 2 * min(bk - lo, hi - bk)
             if m["t_start"] >= lo - EPS and end <= hi + EPS and m["duration"] >= full - 2 * trim - EPS:
                 found.append((n, lo, hi))
-    assert found, f"move does not fill any 1/2/4/8-beat slot around its beat: {m}"
+    assert found, f"move does not fill any 1/2/4/8/16-beat slot around its beat: {m}"
     return found
 
 
@@ -198,7 +204,7 @@ def assert_schedule_ok(schedule, skipped, features, limits):
         # accent on the beat, move centred on it (accent rule)
         assert m["t_peak"] in beat_set, m
         assert m["t_start"] + m["duration"] / 2.0 == pytest.approx(m["t_peak"], abs=EPS), m
-        # duration: >= min_duration, and the move fills a 1/2/4/8-beat slot
+        # duration: >= min_duration, and the move fills a 1/2/4/8/16-beat slot
         # built from the real beat times (trimmed at most by hover + slack)
         assert m["duration"] >= min_dur_of(limits, prim) - 1e-3, m
         slots_of(m, beats)
@@ -343,10 +349,9 @@ def test_eight_beat_stretch_used_when_four_is_not_enough():
     """Under the default (slow) limits a circle needs ~3.8 s: at 120 BPM four
     beats (2 s) are not enough, eight (4 s) are. Circles end the way they start
     (+x), so they follow each other back to back without hovers."""
-    sections = [[0.0, 0.75, "warmup"], [0.75, 60.0, "circles"]]  # 2nd label -> (bounce, circle)
-    features = make_features(beat_grid(1.0, 25.0, 0.5), treble=lambda t: True, sections=sections)
+    features = make_features(beat_grid(1.0, 25.0, 0.5), treble=lambda t: True)
     limits = realistic_limits()
-    schedule, skipped = generate_schedule(features, limits)
+    schedule, skipped = generate_schedule(features, limits, palettes=CIRCLE_PAIR)
     circles = [m for m in moves(schedule) if m["primitive"] == "circle"]
     assert len(circles) >= 5
     assert all(m["duration"] == pytest.approx(4.0, abs=EPS) for m in circles)
@@ -362,7 +367,7 @@ def test_stretched_moves_are_consecutive_and_absorb_covered_beats():
     beats = beat_grid(0.6, 24.6, 0.6)
     features = make_features(beats, treble=lambda t: True)
     limits = realistic_limits()
-    schedule, skipped = generate_schedule(features, limits)
+    schedule, skipped = generate_schedule(features, limits, palettes=FIRST_PAIR)
     mv = moves(schedule)
     assert len(mv) == 10 and all(m["primitive"] == "side_step" for m in mv)
     assert all(m["duration"] == pytest.approx(2.4, abs=EPS) for m in mv)
@@ -423,7 +428,7 @@ def test_limits_scale_amplitude_down_and_stretch():
     amplitude, so it is stretched to 4 beats and its amplitude scaled down."""
     features = make_features(beat_grid(1.0, 12.0, 0.5), rms=1.0, treble=lambda t: True)
     limits = realistic_limits()
-    schedule, skipped = generate_schedule(features, limits)
+    schedule, skipped = generate_schedule(features, limits, palettes=FIRST_PAIR)
     mv = moves(schedule)
     assert mv
     lo, hi = AMPLITUDE_RANGE["side_step"]
@@ -457,7 +462,7 @@ def test_gap_too_short_even_over_8_beats_is_rejected():
     beats = beat_grid(1.0, 5.0, 0.5) + fast + beat_grid(7.5, 12.0, 0.5)
     features = make_features(beats, treble=lambda t: True)
     limits = loose_limits(min_dur=min_dur)
-    schedule, skipped = generate_schedule(features, limits)
+    schedule, skipped = generate_schedule(features, limits, palettes=FIRST_PAIR)
     deep = [b for b in fast if b <= 6.6]  # every slot around these stays inside the fast run
     rejected_at = {r["t"]: r for r in kind(skipped, "rejected")}
     for b in deep:
@@ -478,18 +483,24 @@ def test_all_beats_too_fast_gives_empty_schedule():
 
 
 def test_impossible_under_limits_is_rejected_with_reason():
-    """Circles cannot meet the default 0.5 m/s, 1 m/s^2 limits at 150 BPM even
-    over 8 beats (3.2 s < ~3.8 s): they are rejected with a reason, never emitted."""
-    sections = [[0.0, 0.75, "warmup"], [0.75, 60.0, "circles"]]  # 2nd label -> (bounce, circle)
-    features = make_features(beat_grid(1.0, 12.2, 0.4), treble=lambda t: True, sections=sections)
+    """Circles cannot meet the default 0.5 m/s, 1 m/s^2 limits at 300 BPM even
+    over 16 beats (3.2 s < ~3.8 s): they are rejected with a reason, never
+    emitted. (At 150 BPM, the old case, 16 beats = 6.4 s now fit.)"""
+    features = make_features(beat_grid(1.0, 12.2, 0.2), treble=lambda t: True)
     limits = realistic_limits()
-    schedule, skipped = generate_schedule(features, limits)
+    schedule, skipped = generate_schedule(features, limits, palettes=CIRCLE_PAIR)
     assert not any(m["primitive"] == "circle" for m in schedule)
     circ = [r for r in skipped if r["primitive"] == "circle"]
     assert circ and all(r["kind"] == "rejected" for r in circ)
-    assert all("limits" in r["reason"] or "start before" in r["reason"] for r in circ)
-    assert any("limits" in r["reason"] and "8 beats" in r["reason"] for r in circ)
+    assert all(any(w in r["reason"] for w in ("limits", "start before", "too short")) for r in circ)
+    assert any("limits" in r["reason"] and "16 beats" in r["reason"] for r in circ)
     assert validate_schedule(schedule, limits) == []
+
+    at_150bpm = make_features(beat_grid(1.0, 12.2, 0.4), treble=lambda t: True)
+    schedule, skipped = generate_schedule(at_150bpm, limits, palettes=CIRCLE_PAIR)
+    circles = [m for m in moves(schedule) if m["primitive"] == "circle"]
+    assert circles and all(m["duration"] == pytest.approx(6.4, abs=EPS) for m in circles)
+    assert_schedule_ok(schedule, skipped, at_150bpm, limits)
 
 
 def test_geofence_too_small_rejects_instead_of_emitting():
@@ -683,7 +694,7 @@ def test_alternating_side_steps_flow_without_hover():
     no reversal, so no hover, and they stay back to back."""
     features = make_features(beat_grid(1.0, 10.0, 0.5), treble=lambda t: True)
     limits = loose_limits()
-    schedule, skipped = generate_schedule(features, limits)
+    schedule, skipped = generate_schedule(features, limits, palettes=FIRST_PAIR)
     mv = moves(schedule)
     assert len(mv) == len(schedule) >= 15
     assert [np.sign(m["params"]["dy"]) for m in mv] == [(-1) ** i for i in range(len(mv))]
@@ -916,6 +927,170 @@ def test_missing_sections_and_centroid_default_to_first_palette_bass():
 
 
 # --------------------------------------------------------------------------- #
+# Variety: palette rotation on downbeats, lookahead for long moves
+# --------------------------------------------------------------------------- #
+ROTATION_SECTIONS = [[0.0, 20.25, "A"], [20.25, 60.0, "B"]]
+
+
+def expected_palette(t, sections, downbeats) -> int:
+    """Independent copy of the rotation rule: the section label's palette,
+    advanced by one every ROTATE_BARS downbeats from the first downbeat of the
+    section occurrence."""
+    labels = {}
+    for _, _, lab in sections:
+        labels.setdefault(lab, len(labels))
+    start, _, label = next(sec for sec in sections if sec[0] <= t < sec[1])
+    n = sum(1 for d in downbeats if start - 1e-9 <= d <= t + 1e-9)
+    return (labels[label] + max(0, n - 1) // gen.ROTATE_BARS) % len(PALETTES)
+
+
+def _rotation_case(downbeats_field):
+    """Loose limits (every beat takes a 1-beat move), bass / treble every second."""
+    beats = beat_grid(0.5, 40.0, 0.5)
+    features = make_features(beats, treble=_treble_runs, sections=ROTATION_SECTIONS)
+    if downbeats_field is not None:
+        features["downbeats"] = downbeats_field(beats)
+    return features, loose_limits()
+
+
+def _assert_picks_follow(features, schedule, skipped, downbeats):
+    def expected(t):
+        pal = PALETTES[expected_palette(t, ROTATION_SECTIONS, downbeats)]
+        return pal[1] if _treble_runs(t) else pal[0]
+
+    for m in moves(schedule):
+        assert m["primitive"] == expected(m["t_peak"]), m
+    for r in kind(skipped, "rejected"):
+        assert r["primitive"] == expected(r["t"]), r
+
+
+def test_rotation_constants():
+    assert gen.ROTATE_BARS == 4 and gen.BEATS_PER_BAR == 4
+    assert gen.STRETCH_BEATS == (1, 2, 4, 8, 16) and gen.SIXTEEN_BEAT_PATTERNS == ("circle",)
+
+
+def test_palette_rotates_every_4_bars_on_downbeats_within_a_long_section(monkeypatch):
+    """Section A (40 beats, 10 bars) is one label, but it goes through palettes
+    0, 1, 2 at its 1st, 5th and 9th downbeat; section B restarts its own count
+    from its label's palette (1). The downbeats are off the every-4th-beat grid
+    (phase 2), so this is the features' downbeats, not the fallback."""
+    features, limits = _rotation_case(lambda beats: beats[2::4])
+    downbeats = features["downbeats"]
+    schedule, skipped = generate_schedule(features, limits)
+    _assert_picks_follow(features, schedule, skipped, downbeats)
+    in_a = [m for m in moves(schedule) if m["t_peak"] < 20.25]
+    used = {expected_palette(m["t_peak"], ROTATION_SECTIONS, downbeats) for m in in_a}
+    assert used == {0, 1, 2}  # one section label, three palettes
+    assert len({m["primitive"] for m in in_a}) >= 3
+    # the switch is on the 5th downbeat of A: the beat before it is still palette 0
+    fifth = downbeats[4]
+    assert expected_palette(fifth - 0.5, ROTATION_SECTIONS, downbeats) == 0
+    assert expected_palette(fifth, ROTATION_SECTIONS, downbeats) == 1
+    # without rotation the whole of section A uses palette 0
+    monkeypatch.setattr(gen, "ROTATE_BARS", 0)
+    plain, _ = generate_schedule(features, limits)
+    assert {m["primitive"] for m in moves(plain) if m["t_peak"] < 20.25} <= set(PALETTES[0])
+    assert_schedule_ok(schedule, skipped, features, limits)
+
+
+@pytest.mark.parametrize("field", [None, lambda beats: []], ids=["missing", "empty"])
+def test_palette_rotation_falls_back_to_every_4th_beat_without_downbeats(field):
+    features, limits = _rotation_case(field)
+    schedule, skipped = generate_schedule(features, limits)
+    fallback = features["beats"][::4]
+    _assert_picks_follow(features, schedule, skipped, fallback)
+    used = {expected_palette(m["t_peak"], ROTATION_SECTIONS, fallback) for m in moves(schedule) if m["t_peak"] < 20.25}
+    assert used == {0, 1, 2}
+    assert_schedule_ok(schedule, skipped, features, limits)
+
+
+def test_lookahead_places_a_circle_the_greedy_starved(monkeypatch):
+    """Realistic limits at 120 bpm: a bounce needs 4 beats, a circle 8 (~3.8 s).
+    One treble beat (5.0 s, beat 8) is the only circle accent. Plain greedy
+    starts a move every 4 beats (0, 4, 8, ...), so beat 8 is always a start,
+    never an accent, and is absorbed by a bounce. Lookahead: at beat 4 the
+    shortest stretch repeats the bounce, and the 8-beat stretch places a circle
+    that needs those 8 beats, so it takes that one."""
+    beats = beat_grid(1.0, 12.0, 0.5)
+    features = make_features(beats, treble=lambda t: abs(t - 5.0) < 0.2)
+    limits = realistic_limits()
+    schedule, skipped = generate_schedule(features, limits, palettes=CIRCLE_PAIR)
+    circles = [m for m in moves(schedule) if m["primitive"] == "circle"]
+    assert [(m["t_peak"], m["duration"]) for m in circles] == [(5.0, 4.0)]
+    assert_schedule_ok(schedule, skipped, features, limits)
+
+    monkeypatch.setattr(gen, "LOOKAHEAD", False)
+    greedy, greedy_skipped = generate_schedule(features, limits, palettes=CIRCLE_PAIR)
+    assert {m["primitive"] for m in moves(greedy)} == {"bounce"}
+    assert next(r for r in greedy_skipped if r["t"] == 5.0)["reason"] == "covered by 4-beat bounce at 6.0s"
+
+
+def test_lookahead_does_not_stretch_moves_that_fit_shorter():
+    """Loose limits: every pattern fits one beat, so nothing needs a stretch and
+    the lookahead keeps the 1-beat moves (no beat absorbed)."""
+    features = make_features(beat_grid(1.0, 24.0, 0.5), treble=_treble_runs, sections=FOUR_SECTIONS)
+    schedule, skipped = generate_schedule(features, loose_limits())
+    assert all(r["kind"] == "rejected" for r in skipped)
+    assert len(moves(schedule)) >= len(features["beats"]) - 3
+
+
+def test_lookahead_starts_a_long_move_on_the_next_downbeat(monkeypatch):
+    """Downbeats on beats 2, 6, 10, ... A bounce from beat 0 ends on beat 4 (not
+    a downbeat); from there the shortest stretch is another bounce and no longer
+    stretch from beat 4 places a move that needs it. From the downbeat at beat 6
+    a 4-beat side step accented on the only treble beat (beat 8) fits and needs
+    4 beats, so beats 4 and 5 are left out (rejected with that reason) and the
+    side step starts on the downbeat. Plain greedy gives bounces only."""
+    beats = beat_grid(1.0, 12.0, 0.5)
+    features = make_features(beats, treble=lambda t: abs(t - 5.0) < 0.2)
+    features["downbeats"] = beats[2::4]
+    limits = realistic_limits()
+    schedule, skipped = generate_schedule(features, limits, palettes=FIRST_PAIR)
+    step = next(m for m in moves(schedule) if m["primitive"] == "side_step")
+    assert (step["t_start"], step["t_peak"], step["duration"]) == (4.0, 5.0, 2.0)
+    left_out = [r for r in kind(skipped, "rejected") if r["reason"].startswith("left out")]
+    assert [r["t"] for r in left_out] == [3.0, 3.5]
+    assert all("4-beat side_step on the downbeat at 4.0s" in r["reason"] for r in left_out)
+    assert_schedule_ok(schedule, skipped, features, limits)
+
+    monkeypatch.setattr(gen, "LOOKAHEAD", False)
+    greedy, _ = generate_schedule(features, limits, palettes=FIRST_PAIR)
+    assert {m["primitive"] for m in moves(greedy)} == {"bounce"}
+
+
+def _clip_schedule(clip, vertical):
+    features_path = REPO_ROOT / "assets" / "music" / f"{clip}_clip.features.json"
+    if not features_path.exists():
+        pytest.skip(f"{features_path.name} not created yet")
+    features = json.loads(features_path.read_text())
+    limits = Limits.from_yaml(REPO_ROOT / "assets" / "config" / "limits.yaml")
+    latency = yaml.safe_load((REPO_ROOT / "assets/config/latency.yaml").read_text())
+    leads = {name: ms / 1000 for name, ms in latency["response_ms"].items()}
+    palettes = VERTICAL_PALETTES if vertical else None
+    schedule, skipped = generate_schedule(features, limits, SHOW_ALTITUDE, palettes, leads)
+    assert validate_schedule(schedule, limits, SHOW_ALTITUDE, gen.song_end_of(features), leads) == []
+    assert len(moves(schedule)) + len(skipped) == len(features["beats"])  # every beat accounted for
+    return schedule
+
+
+@pytest.mark.parametrize("clip", ["heat_waves", "carrying_you", "neon"])
+def test_real_clips_full_palette_variety(clip):
+    """Full palette (the demo schedules) at the show altitude with the latency
+    leads: at least 3 move types and at most half of the moves bounces."""
+    mv = moves(_clip_schedule(clip, vertical=False))
+    counts = {p: sum(m["primitive"] == p for m in mv) for p in PATTERNS}
+    assert sum(1 for c in counts.values() if c) >= 3, counts
+    assert counts["bounce"] <= 0.5 * len(mv), counts
+
+
+def test_real_clips_have_a_circle_and_vertical_uses_bounce_and_spin():
+    clips = ("heat_waves", "carrying_you", "neon")
+    assert any(m["primitive"] == "circle" for c in clips for m in _clip_schedule(c, vertical=False))
+    for c in clips:
+        assert {m["primitive"] for m in moves(_clip_schedule(c, vertical=True))} == {"bounce", "spin"}, c
+
+
+# --------------------------------------------------------------------------- #
 # Vertical-only mode (bounce / spin: what the Duckiematrix sim can score)
 # --------------------------------------------------------------------------- #
 VERTICAL_PRIMS = {"bounce", "spin", "hover"}
@@ -956,8 +1131,8 @@ def test_bad_palettes_raise(palettes):
 @pytest.mark.parametrize("clip", CLIPS)
 def test_checked_in_clip_schedules_are_reproduced_and_valid(clip, vertical):
     """assets/music/<clip>.schedule.json and <clip>.vertical.schedule.json are
-    the CLI output at the show's hover altitude (0.7 m), byte for byte, and pass
-    validate_schedule with the song end."""
+    the CLI output at the show's hover altitude (0.8 m, the CLI default), byte
+    for byte, and pass validate_schedule with the song end and latency leads."""
     features_path = REPO_ROOT / "assets" / "music" / f"{clip}_clip.features.json"
     path = features_path.with_name(f"{clip}_clip.{'vertical.' if vertical else ''}schedule.json")
     if not path.exists():
@@ -966,11 +1141,52 @@ def test_checked_in_clip_schedules_are_reproduced_and_valid(clip, vertical):
     limits = Limits.from_yaml(REPO_ROOT / "assets" / "config" / "limits.yaml")
     latency = yaml.safe_load((REPO_ROOT / "assets/config/latency.yaml").read_text())
     leads = {name: ms / 1000 for name, ms in latency["response_ms"].items()}
-    schedule, _ = generate_schedule(features, limits, 0.7, VERTICAL_PALETTES if vertical else None, leads)
+    schedule, _ = generate_schedule(features, limits, SHOW_ALTITUDE, VERTICAL_PALETTES if vertical else None, leads)
     assert json.dumps(schedule, indent=2) == path.read_text()
-    assert validate_schedule(schedule, limits, 0.7, gen.song_end_of(features), leads) == []
+    assert validate_schedule(schedule, limits, SHOW_ALTITUDE, gen.song_end_of(features), leads) == []
     if vertical:
         assert {m["primitive"] for m in schedule} <= VERTICAL_PRIMS
+
+
+@pytest.mark.parametrize("vertical", [False, True], ids=["full", "vertical"])
+def test_cli_defaults_reproduce_checked_in_clip_schedule(tmp_path, vertical):
+    """The CLI's defaults (0.8 m base altitude, repo limits.yaml and latency.yaml)
+    write the checked-in heat_waves schedules byte for byte."""
+    features = REPO_ROOT / "assets" / "music" / "heat_waves_clip.features.json"
+    checked_in = features.with_name(f"heat_waves_clip.{'vertical.' if vertical else ''}schedule.json")
+    if not checked_in.exists():
+        pytest.skip(f"{checked_in.name} not created yet")
+    out = tmp_path / "schedule.json"
+    assert main([str(features), "-o", str(out)] + (["--vertical-only"] if vertical else [])) == 0
+    assert out.read_text() == checked_in.read_text()
+
+
+def test_checked_in_bounce_schedule_is_reproduced_and_valid(tmp_path):
+    """assets/music/heat_waves_clip.bounce.schedule.json (Part D's altitude-PID
+    sync demo) is the CLI's --bounce-only output at 0.8 m, byte for byte, and
+    holds bounces and hovers only (the PID can only fly z)."""
+    features = REPO_ROOT / "assets" / "music" / "heat_waves_clip.features.json"
+    checked_in = features.with_name("heat_waves_clip.bounce.schedule.json")
+    out = tmp_path / "schedule.json"
+    assert main([str(features), "-o", str(out), "--bounce-only"]) == 0
+    assert out.read_text() == checked_in.read_text()
+    schedule = json.loads(checked_in.read_text())
+    assert {m["primitive"] for m in schedule} <= {"bounce", "hover"}
+    limits = Limits.from_yaml(REPO_ROOT / "assets" / "config" / "limits.yaml")
+    latency = yaml.safe_load((REPO_ROOT / "assets/config/latency.yaml").read_text())
+    leads = {name: ms / 1000 for name, ms in latency["response_ms"].items()}
+    assert validate_schedule(schedule, limits, SHOW_ALTITUDE, gen.song_end_of(json.loads(features.read_text())), leads) == []
+
+
+def test_bounce_only_palette_emits_only_bounces():
+    features = make_features(beat_grid(1.0, 24.0, 0.5), treble=_treble_runs, sections=FOUR_SECTIONS)
+    schedule, _ = generate_schedule(features, loose_limits(), palettes=BOUNCE_PALETTES)
+    assert {m["primitive"] for m in moves(schedule)} == {"bounce"}
+
+
+def test_cli_rejects_both_only_flags(tmp_path):
+    with pytest.raises(SystemExit):
+        main(["x.json", "--vertical-only", "--bounce-only"])
 
 
 def test_cli_vertical_only(tmp_path, capsys):

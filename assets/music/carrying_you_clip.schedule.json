@@ -1,92 +1,74 @@
 [
   {
     "t_start": 0.0697,
-    "t_peak": 1.0217,
+    "t_peak": 2.0434,
     "primitive": "side_step",
     "params": {
-      "dy": 0.1539
+      "dy": 0.2469
     },
-    "duration": 1.904
+    "duration": 3.9474
   },
   {
-    "t_start": 2.0665,
-    "t_peak": 3.065,
-    "primitive": "bounce",
-    "params": {
-      "dz": 0.0914
-    },
-    "duration": 1.997
-  },
-  {
-    "t_start": 4.1635,
+    "t_start": 4.0866,
     "t_peak": 6.1068,
     "primitive": "bounce",
     "params": {
-      "dz": -0.1017
+      "dz": 0.1017
+    },
+    "duration": 4.0404
+  },
+  {
+    "t_start": 8.227,
+    "t_peak": 10.1703,
+    "primitive": "bounce",
+    "params": {
+      "dz": -0.1237
     },
     "duration": 3.8866
   },
   {
-    "t_start": 8.3641,
-    "t_peak": 9.1487,
-    "primitive": "side_step",
-    "params": {
-      "dy": -0.1045
-    },
-    "duration": 1.5692
-  },
-  {
-    "t_start": 10.1703,
-    "t_peak": 11.192,
-    "primitive": "bounce",
-    "params": {
-      "dz": 0.1192
-    },
-    "duration": 2.0434
-  },
-  {
-    "t_start": 12.3137,
+    "t_start": 12.2137,
     "t_peak": 13.2122,
     "primitive": "bounce",
     "params": {
-      "dz": -0.1371
+      "dz": 0.1693
     },
-    "duration": 1.797
+    "duration": 1.997
   },
   {
-    "t_start": 14.2338,
+    "t_start": 14.3107,
     "t_peak": 15.2555,
     "primitive": "bounce",
     "params": {
-      "dz": 0.108
+      "dz": -0.108
     },
-    "duration": 2.0434
+    "duration": 1.8896
   },
   {
-    "t_start": 16.3772,
-    "t_peak": 17.2989,
-    "primitive": "bounce",
-    "params": {
-      "dz": -0.1443
-    },
-    "duration": 1.8434
-  },
-  {
-    "t_start": 18.3206,
-    "t_peak": 19.319,
-    "primitive": "bounce",
-    "params": {
-      "dz": 0.1085
-    },
-    "duration": 1.9968
-  },
-  {
-    "t_start": 20.6314,
-    "t_peak": 22.384,
+    "t_start": 16.5143,
+    "t_peak": 18.3205,
     "primitive": "side_step",
     "params": {
-      "dy": 0.3482
+      "dy": -0.2158
     },
-    "duration": 3.5052
+    "duration": 3.6124
+  },
+  {
+    "t_start": 20.3408,
+    "t_peak": 21.3624,
+    "primitive": "side_step",
+    "params": {
+      "dy": 0.1772
+    },
+    "duration": 2.0432
+  },
+  {
+    "t_start": 22.436,
+    "t_peak": 23.4057,
+    "primitive": "spin",
+    "params": {
+      "angle_deg": 91.23
+    },
+    "duration": 1.9394
   }
 ]

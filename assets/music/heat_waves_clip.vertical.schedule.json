@@ -9,115 +9,66 @@
     "duration": 2.9722
   },
   {
-    "t_start": 3.3437,
-    "t_peak": 3.4187,
-    "primitive": "hover",
-    "params": {},
-    "duration": 0.15
-  },
-  {
-    "t_start": 3.7947,
-    "t_peak": 4.8298,
-    "primitive": "bounce",
+    "t_start": 4.0867,
+    "t_peak": 5.5728,
+    "primitive": "spin",
     "params": {
-      "dz": 0.1819
+      "angle_deg": 139.82
     },
-    "duration": 2.0702
+    "duration": 2.9722
   },
   {
-    "t_start": 5.8649,
-    "t_peak": 5.9399,
-    "primitive": "hover",
-    "params": {},
-    "duration": 0.15
-  },
-  {
-    "t_start": 6.3159,
-    "t_peak": 7.8019,
-    "primitive": "bounce",
+    "t_start": 7.1589,
+    "t_peak": 8.5449,
+    "primitive": "spin",
     "params": {
-      "dz": 0.2253
+      "angle_deg": 130.4
     },
-    "duration": 2.972
+    "duration": 2.772
   },
   {
-    "t_start": 9.2879,
-    "t_peak": 9.3629,
-    "primitive": "hover",
-    "params": {},
-    "duration": 0.15
-  },
-  {
-    "t_start": 9.7389,
-    "t_peak": 10.7741,
-    "primitive": "bounce",
+    "t_start": 10.031,
+    "t_peak": 11.5171,
+    "primitive": "spin",
     "params": {
-      "dz": 0.182
+      "angle_deg": 139.81
     },
-    "duration": 2.0704
+    "duration": 2.9722
   },
   {
-    "t_start": 11.8093,
-    "t_peak": 11.8843,
-    "primitive": "hover",
-    "params": {},
-    "duration": 0.15
-  },
-  {
-    "t_start": 12.2603,
-    "t_peak": 13.7462,
-    "primitive": "bounce",
+    "t_start": 13.1032,
+    "t_peak": 14.4893,
+    "primitive": "spin",
     "params": {
-      "dz": 0.25
+      "angle_deg": 130.41
     },
-    "duration": 2.9718
+    "duration": 2.7722
   },
   {
-    "t_start": 15.2321,
-    "t_peak": 15.3071,
-    "primitive": "hover",
-    "params": {},
-    "duration": 0.15
-  },
-  {
-    "t_start": 15.6831,
-    "t_peak": 16.7184,
-    "primitive": "bounce",
+    "t_start": 15.9985,
+    "t_peak": 17.4614,
+    "primitive": "spin",
     "params": {
-      "dz": 0.182
+      "angle_deg": 137.63
     },
-    "duration": 2.0706
+    "duration": 2.9258
   },
   {
-    "t_start": 17.7537,
-    "t_peak": 17.8287,
-    "primitive": "hover",
-    "params": {},
-    "duration": 0.15
-  },
-  {
-    "t_start": 18.2047,
-    "t_peak": 19.6905,
-    "primitive": "bounce",
+    "t_start": 19.0243,
+    "t_peak": 20.4336,
+    "primitive": "spin",
     "params": {
-      "dz": 0.2262
+      "angle_deg": 132.59
     },
-    "duration": 2.9716
+    "duration": 2.8186
   },
   {
-    "t_start": 21.1763,
-    "t_peak": 21.2513,
-    "primitive": "hover",
-    "params": {},
-    "duration": 0.15
-  },
-  {
-    "t_start": 21.6273,
-    "t_peak": 22.6627,
-    "primitive": "bounce",
+    "t_start": 21.9429,
+    "t_peak": 23.4057,
+    "primitive": "spin",
     "params": {
-      "dz": 0.182
+      "angle_deg": 137.62
     },
-    "duration": 2.0708
+    "duration": 2.9256
   }
 ]

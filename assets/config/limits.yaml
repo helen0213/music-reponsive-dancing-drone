@@ -2,10 +2,12 @@
 #
 # min_duration_s for bounce and yaw is MEASURED in the Duckiematrix sim
 # (duration sweep, results/primitives/duckiematrix/parameter_sheet.md and
-# notes.md); re-measure on the physical drone. Every other number is still a
-# placeholder (the code defaults in drone_primitives/trajectory.py, Limits)
-# until Track A measures it. Do not fly the physical drone on these numbers
-# without checking them first.
+# notes.md); side_step, circle and translate likewise, flown with the
+# simulator's true-pose hold (results/primitives/duckiematrix_true_pose).
+# Re-measure on the physical drone. Every other number is still a placeholder
+# (the code defaults in drone_primitives/trajectory.py, Limits) until Track A
+# measures it. Do not fly the physical drone on these numbers without checking
+# them first.
 #
 # Read by:
 #   drone_primitives.trajectory.Limits.from_yaml / from_dict
@@ -19,7 +21,9 @@ geofence:
   half_y_m: 1.0
 
 # Allowed absolute height band during the show (m). Takeoff and land may cross
-# min_m on the way to/from the floor. The show and generator CLI use a 0.7 m hover.
+# min_m on the way to/from the floor. The show, sim_runner and generator CLI use a
+# 0.8 m hover: with the 1.25 overshoot margin a dip of up to 0.24 m fits above
+# min_m (at 0.7 m only 0.16 m did, so louder dips became up-bounce + hover).
 altitude:
   min_m: 0.5
   max_m: 1.5
@@ -33,23 +37,27 @@ max_yaw_rate_dps: 90.0   # peak yaw rate, deg/s
 link_timeout_s: 0.5
 
 # Shortest duration (s) the drone can perform each primitive. The choreographer
-# stretches a move over 2, 4 or 8 beats when one beat is shorter than this.
-# Note: with the velocity / accel / yaw-rate limits above, the choreographer's
-# amplitude check is the stricter constraint for side_step, circle and spin
-# (bounce: the measured 1.5 s is stricter). At their minimum amplitude they
-# need at least ~1.09 s (bounce), ~1.54 s (side_step), ~3.77 s (circle) and
-# ~1.92 s (spin).
+# stretches a move over 2, 4 or 8 beats (circles also 16) when one beat is
+# shorter than this.
+# Note: with the velocity / accel / yaw-rate limits above, a move at its minimum
+# amplitude needs at least ~1.09 s (bounce), ~1.54 s (side_step), ~3.77 s
+# (circle) and ~1.92 s (spin). The measured minimums below are stricter for
+# bounce, side_step and circle; only for spin (placeholder 1.0 s) is the
+# choreographer's amplitude check the stricter constraint. Track A measured
+# side_step at 20 cm and circle at 20 cm radius; larger ones (up to 0.40 m /
+# 0.35 m) are only held back by the velocity / accel check, so their real
+# minimum may be longer than measured.
 min_duration_s:
   # dance patterns (used by choreographer/generate.py)
   bounce: 1.5  # measured: Duckiematrix sim sweep, see results/primitives/duckiematrix
-  side_step: 0.8
-  circle: 2.0
+  side_step: 2.0  # measured: Duckiematrix sim with the true-pose hold, 10 runs, see results/primitives/duckiematrix_true_pose
+  circle: 4.0  # measured: Duckiematrix sim with the true-pose hold, 10 runs, see results/primitives/duckiematrix_true_pose
   spin: 1.0
   # primitives
   hover: 0.15      # = HOVER_S in generate.py, the shortest reversal hover
   ascend: 0.8
   descend: 0.8
-  translate: 1.0
+  translate: 1.0  # measured: Duckiematrix sim with the true-pose hold, 10 runs, see results/primitives/duckiematrix_true_pose
   yaw: 1.5  # measured: Duckiematrix sim sweep, see results/primitives/duckiematrix
   takeoff: 3.0     # safety_logic default takeoff duration
   land: 2.0        # primitives_node never lands faster than 2 s

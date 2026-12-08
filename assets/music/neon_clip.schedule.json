@@ -9,87 +9,49 @@
     "duration": 1.8576
   },
   {
-    "t_start": 2.2523,
-    "t_peak": 2.3273,
-    "primitive": "hover",
-    "params": {},
-    "duration": 0.15
+    "t_start": 2.7167,
+    "t_peak": 4.5511,
+    "primitive": "side_step",
+    "params": {
+      "dy": 0.2613
+    },
+    "duration": 3.6688
   },
   {
-    "t_start": 2.7033,
-    "t_peak": 4.0867,
+    "t_start": 6.3855,
+    "t_peak": 7.3143,
     "primitive": "bounce",
     "params": {
-      "dz": 0.2025
+      "dz": -0.1465
     },
-    "duration": 2.7668
+    "duration": 1.8576
   },
   {
-    "t_start": 5.9443,
-    "t_peak": 6.8499,
-    "primitive": "bounce",
+    "t_start": 8.5481,
+    "t_peak": 11.9351,
+    "primitive": "circle",
     "params": {
-      "dz": -0.1275
+      "radius": 0.2563,
+      "direction": 1
     },
-    "duration": 1.8112
+    "duration": 6.774
   },
   {
-    "t_start": 7.8555,
-    "t_peak": 9.6363,
-    "primitive": "bounce",
-    "params": {
-      "dz": 0.2181
-    },
-    "duration": 3.5616
-  },
-  {
-    "t_start": 11.4171,
-    "t_peak": 11.4921,
-    "primitive": "hover",
-    "params": {},
-    "duration": 0.15
-  },
-  {
-    "t_start": 11.8681,
-    "t_peak": 13.3283,
-    "primitive": "bounce",
-    "params": {
-      "dz": 0.223
-    },
-    "duration": 2.9204
-  },
-  {
-    "t_start": 14.7885,
-    "t_peak": 14.8635,
-    "primitive": "hover",
-    "params": {},
-    "duration": 0.15
-  },
-  {
-    "t_start": 15.2395,
-    "t_peak": 17.0202,
-    "primitive": "bounce",
-    "params": {
-      "dz": 0.217
-    },
-    "duration": 3.5614
-  },
-  {
-    "t_start": 18.901,
-    "t_peak": 19.8066,
-    "primitive": "bounce",
-    "params": {
-      "dz": -0.1392
-    },
-    "duration": 1.8112
-  },
-  {
-    "t_start": 21.1766,
-    "t_peak": 22.1054,
+    "t_start": 15.627,
+    "t_peak": 16.5558,
     "primitive": "bounce",
     "params": {
       "dz": 0.1465
     },
     "duration": 1.8576
+  },
+  {
+    "t_start": 17.7506,
+    "t_peak": 19.319,
+    "primitive": "spin",
+    "params": {
+      "angle_deg": 147.56
+    },
+    "duration": 3.1368
   }
 ]

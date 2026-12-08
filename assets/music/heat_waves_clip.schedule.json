@@ -9,115 +9,58 @@
     "duration": 2.9722
   },
   {
-    "t_start": 3.3437,
-    "t_peak": 3.4187,
-    "primitive": "hover",
-    "params": {},
-    "duration": 0.15
-  },
-  {
-    "t_start": 3.7947,
-    "t_peak": 4.8298,
-    "primitive": "bounce",
+    "t_start": 4.0867,
+    "t_peak": 5.5728,
+    "primitive": "side_step",
     "params": {
-      "dz": 0.1819
+      "dy": 0.2694
     },
-    "duration": 2.0702
+    "duration": 2.9722
   },
   {
-    "t_start": 5.8649,
-    "t_peak": 5.9399,
-    "primitive": "hover",
-    "params": {},
-    "duration": 0.15
-  },
-  {
-    "t_start": 6.3159,
-    "t_peak": 7.8019,
-    "primitive": "bounce",
+    "t_start": 7.1499,
+    "t_peak": 10.031,
+    "primitive": "circle",
     "params": {
-      "dz": 0.2253
+      "radius": 0.2346,
+      "direction": 1
+    },
+    "duration": 5.7622
+  },
+  {
+    "t_start": 13.0033,
+    "t_peak": 14.4893,
+    "primitive": "spin",
+    "params": {
+      "angle_deg": 139.81
     },
     "duration": 2.972
   },
   {
-    "t_start": 9.2879,
-    "t_peak": 9.3629,
-    "primitive": "hover",
-    "params": {},
-    "duration": 0.15
-  },
-  {
-    "t_start": 9.7389,
-    "t_peak": 10.7741,
-    "primitive": "bounce",
+    "t_start": 16.0753,
+    "t_peak": 17.4614,
+    "primitive": "spin",
     "params": {
-      "dz": 0.182
+      "angle_deg": 130.41
     },
-    "duration": 2.0704
+    "duration": 2.7722
   },
   {
-    "t_start": 11.8093,
-    "t_peak": 11.8843,
-    "primitive": "hover",
-    "params": {},
-    "duration": 0.15
-  },
-  {
-    "t_start": 12.2603,
-    "t_peak": 13.7462,
-    "primitive": "bounce",
+    "t_start": 18.9476,
+    "t_peak": 20.4336,
+    "primitive": "spin",
     "params": {
-      "dz": 0.25
+      "angle_deg": 139.8
     },
-    "duration": 2.9718
+    "duration": 2.972
   },
   {
-    "t_start": 15.2321,
-    "t_peak": 15.3071,
-    "primitive": "hover",
-    "params": {},
-    "duration": 0.15
-  },
-  {
-    "t_start": 15.6831,
-    "t_peak": 16.7184,
-    "primitive": "bounce",
+    "t_start": 22.0196,
+    "t_peak": 23.4057,
+    "primitive": "spin",
     "params": {
-      "dz": 0.182
+      "angle_deg": 130.41
     },
-    "duration": 2.0706
-  },
-  {
-    "t_start": 17.7537,
-    "t_peak": 17.8287,
-    "primitive": "hover",
-    "params": {},
-    "duration": 0.15
-  },
-  {
-    "t_start": 18.2047,
-    "t_peak": 19.6905,
-    "primitive": "bounce",
-    "params": {
-      "dz": 0.2262
-    },
-    "duration": 2.9716
-  },
-  {
-    "t_start": 21.1763,
-    "t_peak": 21.2513,
-    "primitive": "hover",
-    "params": {},
-    "duration": 0.15
-  },
-  {
-    "t_start": 21.6273,
-    "t_peak": 22.6627,
-    "primitive": "bounce",
-    "params": {
-      "dz": 0.182
-    },
-    "duration": 2.0708
+    "duration": 2.7722
   }
 ]
