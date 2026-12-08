@@ -9,13 +9,13 @@
     "duration": 3.9474
   },
   {
-    "t_start": 4.0636,
+    "t_start": 4.1171,
     "t_peak": 5.0852,
     "primitive": "spin",
     "params": {
-      "angle_deg": 96.11
+      "angle_deg": 91.08
     },
-    "duration": 2.0432
+    "duration": 1.9362
   },
   {
     "t_start": 6.13,
@@ -27,22 +27,13 @@
     "duration": 1.997
   },
   {
-    "t_start": 8.1271,
-    "t_peak": 9.1487,
-    "primitive": "spin",
-    "params": {
-      "angle_deg": 96.11
-    },
-    "duration": 2.0432
-  },
-  {
-    "t_start": 10.1703,
-    "t_peak": 11.192,
+    "t_start": 8.227,
+    "t_peak": 10.1703,
     "primitive": "bounce",
     "params": {
-      "dz": -0.1192
+      "dz": -0.1237
     },
-    "duration": 2.0434
+    "duration": 3.8866
   },
   {
     "t_start": 12.2137,
@@ -54,31 +45,31 @@
     "duration": 1.997
   },
   {
-    "t_start": 14.2338,
+    "t_start": 14.3107,
     "t_peak": 15.2555,
     "primitive": "bounce",
     "params": {
       "dz": -0.108
     },
-    "duration": 2.0434
+    "duration": 1.8896
   },
   {
-    "t_start": 16.2773,
+    "t_start": 16.3003,
     "t_peak": 17.2989,
     "primitive": "bounce",
     "params": {
       "dz": 0.1673
     },
-    "duration": 2.0432
+    "duration": 1.9972
   },
   {
-    "t_start": 18.3205,
+    "t_start": 18.3975,
     "t_peak": 19.319,
     "primitive": "bounce",
     "params": {
       "dz": -0.1085
     },
-    "duration": 1.997
+    "duration": 1.843
   },
   {
     "t_start": 20.3408,
@@ -88,14 +79,5 @@
       "dz": 0.1168
     },
     "duration": 2.0432
-  },
-  {
-    "t_start": 22.4072,
-    "t_peak": 23.4057,
-    "primitive": "spin",
-    "params": {
-      "angle_deg": -93.94
-    },
-    "duration": 1.997
   }
 ]

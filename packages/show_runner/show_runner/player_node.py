@@ -79,6 +79,7 @@ class PlayerNode(Node):
         self.declare_parameter("range_topic", f"/{vehicle}/bottom_tof_driver_node/range")
         self.create_subscription(Range, self.get_parameter("range_topic").value,
                                  self._on_range, qos_profile_sensor_data)
+        self.create_subscription(String, "primitives/state", self._on_primitive_state, 10)
         self.create_subscription(Float64, "show/start_at", self._on_start_at, 10)
         self.pub_cmd = self.create_publisher(String, "show/cmd_in", 50)
         self.create_subscription(Empty, "show/takeoff", self._on_takeoff, 10)
@@ -101,13 +102,20 @@ class PlayerNode(Node):
         self.telemetry_path = self.log_path.with_suffix(".telemetry.csv")
         self._telemetry_file = open(self.telemetry_path, "x", newline="")
         self._telemetry = csv.writer(self._telemetry_file)
-        self._telemetry.writerow(["wall_time_s", "song_time_s", "z"])
+        self._telemetry.writerow(["wall_time_s", "song_time_s", "z", "yaw_rad"])
         self._log("node_start", detail=str(self.log_path))
         self.get_logger().info(f"Logging to {self.log_path}")
 
     def _on_range(self, msg):
         if math.isfinite(msg.range) and msg.min_range <= msg.range <= msg.max_range:
-            self._telemetry.writerow([f"{time.time():.6f}", self._song_time(), msg.range])
+            self._telemetry.writerow([f"{time.time():.6f}", self._song_time(), msg.range, ""])
+            self._telemetry_file.flush()
+
+    def _on_primitive_state(self, msg):
+        state = json.loads(msg.data)
+        yaw = state.get("yaw_rel")
+        if yaw is not None and math.isfinite(yaw):
+            self._telemetry.writerow([f"{time.time():.6f}", self._song_time(), "", yaw])
             self._telemetry_file.flush()
 
     def _song_time(self):
@@ -152,7 +160,8 @@ class PlayerNode(Node):
         self._log("start", detail=f"song t=0 in {delay:.3f}s (wall {time.time() + delay:.4f})")
         for c in self.plan:
             if c.primitive != "hover":
-                self._log("beat_target", c.primitive, f"{c.t_peak:.4f}")
+                self._log("beat_target", c.primitive, f"{c.t_peak:.4f}",
+                          json.dumps({"params": c.params, "duration": c.duration, "send_time": c.send_time}))
         self.get_logger().info(f"Show starts in {delay:.2f}s")
 
     # ---------------- main loop ---------------- #

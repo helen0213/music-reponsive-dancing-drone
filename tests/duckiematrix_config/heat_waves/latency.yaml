@@ -1,0 +1,2 @@
+# Shift the entire contiguous sequence to preserve the order of reversal hovers.
+response_ms: {bounce: 470, hover: 470}

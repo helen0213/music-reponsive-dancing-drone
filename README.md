@@ -182,20 +182,22 @@ Each clip in `assets/music` has two generated schedules:
 | `<clip>.schedule.json` | full palette: bounce, side_step, circle, spin | the show |
 | `<clip>.vertical.schedule.json` | bounce (bass-heavy beats) and spin (treble-heavy beats) only | fallback: bounce is measured on the bottom ToF and spin on IMU yaw, so it needs no horizontal position. With the true-pose hold (the default in `show.launch.py`, see Part A) side_step and circle hold position too, so the full schedule can be flown in the sim |
 
-Both are generated for the show's hover altitude, 1.0 m (`hover_altitude` in
-`show.launch.py`, the middle of the `limits.yaml` band). Flying at a different
+Both are generated for the show's hover altitude, 0.7 m (`hover_altitude` in
+`show.launch.py`, the Track A sim measurement height). Flying at a different
 altitude needs a schedule generated with that `--base-altitude`. To regenerate
 (no ROS needed, NumPy and PyYAML only), e.g. for heat_waves:
 
 ```sh
 python3 packages/choreographer/choreographer/generate.py assets/music/heat_waves_clip.features.json \
-  --base-altitude 1.0 -o assets/music/heat_waves_clip.schedule.json
+  --base-altitude 0.7 -o assets/music/heat_waves_clip.schedule.json
 python3 packages/choreographer/choreographer/generate.py assets/music/heat_waves_clip.features.json \
-  --base-altitude 1.0 --vertical-only -o assets/music/heat_waves_clip.vertical.schedule.json
+  --base-altitude 0.7 --vertical-only -o assets/music/heat_waves_clip.vertical.schedule.json
 ```
 
 The CLI refuses to write a schedule that fails its own validation (limits,
-geofence, altitude band with a 1.25 × vertical overshoot margin, end of song).
+geofence, altitude band with a 1.25 × vertical overshoot margin, end of song,
+and FIFO availability at compensated send times). Allow 100 ms between jobs
+for the two 20 Hz ticks used to complete and dispatch adjacent moves.
 `tests/test_choreographer.py` checks that the checked-in files match the
 generator byte for byte, so regenerate them after changing the generator,
 `limits.yaml` or a `features.json`. Play one with
@@ -413,8 +415,13 @@ The telemetry CSV records valid bottom range in meters and song time on receipt
 at the player. The evaluator uses that monotonic song time, including transport
 and sampling delay, and counts all scheduled non-hover accents. Unmatched
 accents count as misses. The 100 ms hit window includes its endpoints.
-Use the vertical fixture to evaluate bounce apexes. Side steps, circles and
-spins require a corresponding horizontal or yaw signal.
+New vertical show logs include the planned direction and angle. The evaluator
+uses each executed bounce's signed ToF peak and each spin's measured yaw
+crossing halfway through its commanded turn. The MAVROS backend supplies
+`yaw_rad` in the telemetry CSV. Missing feedback and out-of-window accents
+remain misses. Inspect `per_move` for send-to-start delay and the observed
+offset even when it exceeds 300 ms. Historical vertical logs can use
+`--schedule PATH` with the exact schedule flown.
 
 The model publishes only on `/show/model_range`. In Duckiematrix, launch with
 `model_sim:=false` and select the vehicle's actual range topic, e.g.
@@ -455,3 +462,23 @@ run per setting.
 | --- | --- | --- |
 | 0 ms | 0/3 | [Baseline run](results/duckiematrix/baseline/) |
 | 470 ms | 3/3 | [Compensated run](results/duckiematrix/lead_470ms/) |
+
+### Heat Waves simulation demo (macOS)
+
+With the Duckiematrix renderer and piddemo PID workbench running, use:
+
+```sh
+python3 tests/duckiematrix_playback.py --heat-waves --out logs/heat_waves
+```
+
+After the virtual drone settles, the runner schedules the song origin four
+seconds ahead. The Mac plays the bundled 25 s WAV through its speakers using
+afplay. Keep the Mac and workbench clocks synchronized. Reported offsets
+compare ToF peaks with the scheduled audio clock; speaker output latency is
+unmeasured. This mode runs without a phone or microphone.
+
+The music demo uses the checked-in 0.7 m Heat Waves vertical schedule and
+the 201 ms bounce lead from assets/config/latency.yaml. Track A measured
+this lead with its own backend. Repeat the simulation to measure sync on
+the piddemo PID. The three-bounce calibration fixture keeps its original
+0.5 m hover and 470 ms lead.

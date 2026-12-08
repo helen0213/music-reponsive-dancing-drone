@@ -19,8 +19,7 @@ geofence:
   half_y_m: 1.0
 
 # Allowed absolute height band during the show (m). Takeoff and land may cross
-# min_m on the way to/from the floor. The choreographer assumes the drone
-# hovers mid-band (here 1.0 m) unless --base-altitude is given.
+# min_m on the way to/from the floor. The show and generator CLI use a 0.7 m hover.
 altitude:
   min_m: 0.5
   max_m: 1.5

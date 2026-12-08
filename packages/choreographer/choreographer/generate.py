@@ -104,6 +104,7 @@ from pathlib import Path
 from typing import Dict, List, Optional, Sequence, Tuple
 
 import numpy as np
+import yaml
 
 try:
     import drone_primitives  # noqa: F401  (installed / on PYTHONPATH)
@@ -139,6 +140,7 @@ DEFAULT_MIN_DURATION_S = 0.5  # used if limits.yaml has no entry for a primitive
 AMPLITUDE_SAFETY = 0.98  # scale-to-fit margin under the limits
 REVERSAL_DOT = -0.5  # end/start directions with cosine below this count as a reversal
 DIRECTION_SAMPLE_FRAC = 0.02  # fraction of a move sampled to get its start / end direction
+QUEUE_MARGIN_S = 0.10  # Two 20 Hz ticks: finish current motion and dispatch the next.
 TOL = 1e-6
 
 
@@ -254,6 +256,7 @@ def validate_schedule(
     limits: Limits,
     base_altitude: Optional[float] = None,
     song_end: Optional[float] = None,
+    leads=None,
 ) -> List[str]:
     """Return a list of human-readable violations (empty = valid).
 
@@ -262,6 +265,7 @@ def validate_schedule(
     if base_altitude is None:
         base_altitude = 0.5 * (limits.altitude_min + limits.altitude_max)
     problems: List[str] = []
+    queue_end = -np.inf
     prev_end = -np.inf
     for i, m in enumerate(schedule):
         name, dur = m["primitive"], float(m["duration"])
@@ -270,6 +274,10 @@ def validate_schedule(
             problems.append(f"{where}: starts before t=0")
         if m["t_start"] < prev_end - 1e-3:
             problems.append(f"{where}: overlaps the previous move")
+        send = m["t_start"] - (leads or {}).get(name, 0.0)
+        if send < queue_end - 0.00015:
+            problems.append(f"{where}: compensated command queues for {queue_end - send:.3f}s")
+        queue_end = max(send, queue_end) + dur + (QUEUE_MARGIN_S if leads is not None else 0.0)
         prev_end = m["t_start"] + dur
         if song_end is not None and prev_end > song_end + 1e-3:
             problems.append(f"{where}: past end of song (ends {prev_end:.3f}s, song ends {song_end:.3f}s)")
@@ -326,6 +334,7 @@ def generate_schedule(
     limits: Limits,
     base_altitude: Optional[float] = None,
     palettes: Optional[Sequence[Tuple[str, str]]] = None,
+    leads=None,
 ) -> Tuple[List[dict], List[dict]]:
     """Returns (schedule, skipped).
 
@@ -362,6 +371,9 @@ def generate_schedule(
 
     schedule: List[dict] = []
     skipped: List[dict] = []
+    queue_margin = QUEUE_MARGIN_S if leads is not None else 0.0
+    leads = leads or {}
+    queue_end = -np.inf
     prev_end = 0.0
     prev_motion = None
     flip: Dict[str, float] = {"side_step": 1.0, "circle": 1.0, "spin": 1.0, "bounce": 1.0}
@@ -408,7 +420,11 @@ def generate_schedule(
         if prev_end - lo > OVERLAP_SLACK_S:
             return None, "overlaps previous move"
         half_plain = min(b - max(lo, prev_end), hi - b)  # without a reversal hover
-        lo = max(lo, prev_end + (HOVER_S if reversal else 0.0))
+        earliest = max(prev_end, queue_end + leads.get(prim, 0.0))
+        if reversal:
+            hover_start = max(prev_end, queue_end + leads.get("hover", 0.0))
+            earliest = hover_start + HOVER_S + max(0.0, queue_margin + leads.get(prim, 0.0) - leads.get("hover", 0.0))
+        lo = max(lo, earliest)
         half = min(b - lo, hi - b)
         # end of song: a small overrun (<= slack) is trimmed, a larger one does not fit
         if b + half > song_end + OVERLAP_SLACK_S + TOL:
@@ -466,11 +482,12 @@ def generate_schedule(
 
         prim, n_beats, k, covered, (t_start, dur, amp, sign, motion, reversal) = chosen
         if reversal and t_start - prev_end > TOL:
-            hov = t_start - prev_end
+            hover_start = max(prev_end, queue_end + leads.get("hover", 0.0))
+            hov = t_start - hover_start - max(0.0, queue_margin + leads.get(prim, 0.0) - leads.get("hover", 0.0))
             schedule.append(
                 {
-                    "t_start": round(prev_end, 4),
-                    "t_peak": round(prev_end + hov / 2.0, 4),
+                    "t_start": round(hover_start, 4),
+                    "t_peak": round(hover_start + hov / 2.0, 4),
                     "primitive": "hover",
                     "params": {},
                     "duration": round(hov, 4),
@@ -493,6 +510,7 @@ def generate_schedule(
             last_spin_section = _section_occurrence(sections, float(beats[k]))
         else:  # side_step, circle, bounce alternate move to move
             flip[prim] = -sign
+        queue_end = t_start + dur - leads.get(prim, 0.0) + queue_margin
         prev_end = t_start + dur
         prev_motion = motion
         i = covered[-1] + 1
@@ -513,7 +531,8 @@ def main(argv=None) -> int:
     ap.add_argument("features", help="features.json written by music_tools.analyze")
     ap.add_argument("--limits", default=str(_default_limits_path()), help="limits.yaml")
     ap.add_argument("-o", "--out", default="schedule.json", help="output schedule.json")
-    ap.add_argument("--base-altitude", type=float, default=None, help="hover altitude the moves are relative to, m")
+    ap.add_argument("--latency", default=str(_default_limits_path().with_name("latency.yaml")))
+    ap.add_argument("--base-altitude", type=float, default=0.7, help="hover altitude the moves are relative to, m")
     ap.add_argument(
         "--vertical-only",
         action="store_true",
@@ -525,8 +544,11 @@ def main(argv=None) -> int:
         features = json.load(f)
     limits = Limits.from_yaml(args.limits)
     palettes = VERTICAL_PALETTES if args.vertical_only else None
-    schedule, skipped = generate_schedule(features, limits, args.base_altitude, palettes)
-    problems = validate_schedule(schedule, limits, args.base_altitude, song_end_of(features))
+    with open(args.latency) as f:
+        # Common audio/link offsets cancel between two sequential commands.
+        leads = {key: float(ms) / 1000 for key, ms in yaml.safe_load(f)["response_ms"].items()}
+    schedule, skipped = generate_schedule(features, limits, args.base_altitude, palettes, leads)
+    problems = validate_schedule(schedule, limits, args.base_altitude, song_end_of(features), leads)
     if problems:  # should never happen; refuse to write an unsafe schedule
         print("Generated schedule violates limits:\n  " + "\n  ".join(problems), file=sys.stderr)
         return 1

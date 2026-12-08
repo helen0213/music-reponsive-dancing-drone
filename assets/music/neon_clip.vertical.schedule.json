@@ -10,55 +10,76 @@
   },
   {
     "t_start": 2.2523,
+    "t_peak": 2.3273,
+    "primitive": "hover",
+    "params": {},
+    "duration": 0.15
+  },
+  {
+    "t_start": 2.7033,
     "t_peak": 4.0867,
     "primitive": "bounce",
     "params": {
-      "dz": -0.2025
+      "dz": 0.2025
     },
-    "duration": 3.6688
+    "duration": 2.7668
   },
   {
     "t_start": 5.9443,
     "t_peak": 6.8499,
     "primitive": "bounce",
     "params": {
-      "dz": 0.1275
+      "dz": -0.1275
     },
     "duration": 1.8112
   },
   {
-    "t_start": 7.8019,
+    "t_start": 7.8555,
     "t_peak": 9.6363,
     "primitive": "bounce",
     "params": {
-      "dz": -0.2181
+      "dz": 0.2181
     },
-    "duration": 3.6688
+    "duration": 3.5616
   },
   {
-    "t_start": 11.494,
+    "t_start": 11.4171,
+    "t_peak": 11.4921,
+    "primitive": "hover",
+    "params": {},
+    "duration": 0.15
+  },
+  {
+    "t_start": 11.8681,
     "t_peak": 13.3283,
     "primitive": "bounce",
     "params": {
       "dz": 0.223
     },
-    "duration": 3.6686
+    "duration": 2.9204
   },
   {
-    "t_start": 15.1858,
+    "t_start": 14.7885,
+    "t_peak": 14.8635,
+    "primitive": "hover",
+    "params": {},
+    "duration": 0.15
+  },
+  {
+    "t_start": 15.2395,
     "t_peak": 17.0202,
     "primitive": "bounce",
     "params": {
-      "dz": -0.217
+      "dz": 0.217
     },
-    "duration": 3.6688
+    "duration": 3.5614
   },
   {
     "t_start": 18.901,
     "t_peak": 19.8066,
     "primitive": "bounce",
     "params": {
-      "dz": 0.1392
+      "dz": -0.1392
     },
     "duration": 1.8112
   },
@@ -67,7 +88,7 @@
     "t_peak": 22.1054,
     "primitive": "bounce",
     "params": {
-      "dz": -0.1465
+      "dz": 0.1465
     },
     "duration": 1.8576
   }

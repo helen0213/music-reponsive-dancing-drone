@@ -956,7 +956,7 @@ def test_bad_palettes_raise(palettes):
 @pytest.mark.parametrize("clip", CLIPS)
 def test_checked_in_clip_schedules_are_reproduced_and_valid(clip, vertical):
     """assets/music/<clip>.schedule.json and <clip>.vertical.schedule.json are
-    the CLI output at the show's hover altitude (1.0 m), byte for byte, and pass
+    the CLI output at the show's hover altitude (0.7 m), byte for byte, and pass
     validate_schedule with the song end."""
     features_path = REPO_ROOT / "assets" / "music" / f"{clip}_clip.features.json"
     path = features_path.with_name(f"{clip}_clip.{'vertical.' if vertical else ''}schedule.json")
@@ -964,9 +964,11 @@ def test_checked_in_clip_schedules_are_reproduced_and_valid(clip, vertical):
         pytest.skip(f"{path.name} not created yet")
     features = json.loads(features_path.read_text())
     limits = Limits.from_yaml(REPO_ROOT / "assets" / "config" / "limits.yaml")
-    schedule, _ = generate_schedule(features, limits, 1.0, VERTICAL_PALETTES if vertical else None)
+    latency = yaml.safe_load((REPO_ROOT / "assets/config/latency.yaml").read_text())
+    leads = {name: ms / 1000 for name, ms in latency["response_ms"].items()}
+    schedule, _ = generate_schedule(features, limits, 0.7, VERTICAL_PALETTES if vertical else None, leads)
     assert json.dumps(schedule, indent=2) == path.read_text()
-    assert validate_schedule(schedule, limits, 1.0, gen.song_end_of(features)) == []
+    assert validate_schedule(schedule, limits, 0.7, gen.song_end_of(features), leads) == []
     if vertical:
         assert {m["primitive"] for m in schedule} <= VERTICAL_PRIMS
 
