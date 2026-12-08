@@ -1,0 +1,203 @@
+source: duckiematrix:helendrone 2026-12-08 05:58
+gains:
+  k: 0.7
+  kp: 0.1
+  ki: 0.05
+  kd: 0.05
+  thrust_cap: 0.85
+  max_tilt_deg: 10.0
+pass_rule: 0.8 <= amp_ratio <= 1.25, shape_err <= 25% of amplitude, no thrust/tilt
+  saturation
+primitives:
+  circle:
+    test_duration_s: 6.0
+    runs: 10
+    params:
+      radius: 0.2
+    amplitude: 40.0
+    units: cm
+    onset_ms:
+      mean: -71.0202
+      std: 416.5815
+      n: 10
+    accent_lag_ms:
+      mean: 406.0
+      std: 48.2079
+      n: 10
+    amp_ratio:
+      mean: 1.0739
+      std: 0.0222
+      n: 10
+    rms_err_cm:
+      mean: 7.4786
+      std: 0.7933
+      n: 10
+    shape_err_cm:
+      mean: 3.0691
+      std: 0.6382
+      n: 10
+    final_err_cm:
+      mean: 1.134
+      std: 0.7155
+      n: 10
+    passed_runs: 10
+    min_duration_s: 4.0
+    min_duration_is_upper_bound: false
+    sweep:
+    - duration_s: 3.0
+      amp_ratio: 0.999
+      shape_err: 8.88
+      accent_lag_ms: 520.0
+      saturated: true
+      pass: false
+    - duration_s: 4.0
+      amp_ratio: 0.856
+      shape_err: 2.95
+      accent_lag_ms: 430.0
+      saturated: false
+      pass: true
+    - duration_s: 5.0
+      amp_ratio: 1.078
+      shape_err: 4.58
+      accent_lag_ms: 490.0
+      saturated: false
+      pass: true
+    - duration_s: 8.0
+      amp_ratio: 1.074
+      shape_err: 3.35
+      accent_lag_ms: 380.0
+      saturated: false
+      pass: true
+    response_ms: 406
+  side_step:
+    test_duration_s: 2.5
+    runs: 10
+    params:
+      dy: 0.2
+    amplitude: 20.0
+    units: cm
+    onset_ms:
+      mean: 292.1819
+      std: 26.5414
+      n: 10
+    accent_lag_ms:
+      mean: 415.011
+      std: 38.7304
+      n: 10
+    amp_ratio:
+      mean: 1.0231
+      std: 0.0489
+      n: 10
+    rms_err_cm:
+      mean: 6.2579
+      std: 0.3276
+      n: 10
+    shape_err_cm:
+      mean: 1.6026
+      std: 0.2863
+      n: 10
+    final_err_cm:
+      mean: 3.5144
+      std: 1.0689
+      n: 10
+    passed_runs: 10
+    min_duration_s: 2.0
+    min_duration_is_upper_bound: false
+    sweep:
+    - duration_s: 1.0
+      amp_ratio: 0.154
+      shape_err: 10.67
+      accent_lag_ms: 198.4
+      saturated: true
+      pass: false
+    - duration_s: 1.25
+      amp_ratio: 0.193
+      shape_err: 8.44
+      accent_lag_ms: 349.8
+      saturated: true
+      pass: false
+    - duration_s: 1.5
+      amp_ratio: 0.887
+      shape_err: 8.23
+      accent_lag_ms: 550.9
+      saturated: false
+      pass: false
+    - duration_s: 2.0
+      amp_ratio: 1.058
+      shape_err: 3.46
+      accent_lag_ms: 499.7
+      saturated: false
+      pass: true
+    - duration_s: 3.0
+      amp_ratio: 1.156
+      shape_err: 1.8
+      accent_lag_ms: 450.8
+      saturated: false
+      pass: true
+    response_ms: 415
+  translate:
+    test_duration_s: 2.0
+    runs: 10
+    params:
+      dx: 0.3
+    amplitude: 29.97
+    units: cm
+    onset_ms:
+      mean: 405.8178
+      std: 97.6079
+      n: 10
+    accent_lag_ms:
+      mean: 372.7954
+      std: 60.4142
+      n: 10
+    amp_ratio:
+      mean: 1.1303
+      std: 0.0392
+      n: 10
+    rms_err_cm:
+      mean: 6.0243
+      std: 1.1152
+      n: 10
+    shape_err_cm:
+      mean: 2.3214
+      std: 0.4945
+      n: 10
+    final_err_cm:
+      mean: 2.0911
+      std: 0.9313
+      n: 10
+    passed_runs: 10
+    min_duration_s: 1.0
+    min_duration_is_upper_bound: false
+    sweep:
+    - duration_s: 0.75
+      amp_ratio: 1.187
+      shape_err: 5.06
+      accent_lag_ms: 563.0
+      saturated: true
+      pass: false
+    - duration_s: 1.0
+      amp_ratio: 1.033
+      shape_err: 2.33
+      accent_lag_ms: 369.1
+      saturated: false
+      pass: true
+    - duration_s: 1.25
+      amp_ratio: 0.977
+      shape_err: 2.93
+      accent_lag_ms: 458.0
+      saturated: false
+      pass: true
+    - duration_s: 1.5
+      amp_ratio: 0.953
+      shape_err: 1.27
+      accent_lag_ms: 437.3
+      saturated: false
+      pass: true
+    - duration_s: 3.0
+      amp_ratio: 1.092
+      shape_err: 1.71
+      accent_lag_ms: 316.0
+      saturated: false
+      pass: true
+    response_ms: 373

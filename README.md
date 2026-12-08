@@ -180,7 +180,7 @@ Each clip in `assets/music` has two generated schedules:
 | File | Moves | Use |
 | --- | --- | --- |
 | `<clip>.schedule.json` | full palette: bounce, side_step, circle, spin | the show |
-| `<clip>.vertical.schedule.json` | bounce (bass-heavy beats) and spin (treble-heavy beats) only | **sim scoring**: the Duckiematrix measures bounce on the bottom ToF and spin on IMU yaw; side_step and circle fly open loop and drift |
+| `<clip>.vertical.schedule.json` | bounce (bass-heavy beats) and spin (treble-heavy beats) only | fallback: bounce is measured on the bottom ToF and spin on IMU yaw, so it needs no horizontal position. With the true-pose hold (the default in `show.launch.py`, see Part A) side_step and circle hold position too, so the full schedule can be flown in the sim |
 
 Both are generated for the show's hover altitude, 1.0 m (`hover_altitude` in
 `show.launch.py`, the middle of the `limits.yaml` band). Flying at a different
@@ -216,9 +216,15 @@ the virtual drone is restarted. The controller (`flight_control.py`):
   acceleration feedforward so it follows a moving reference. Each ToF sample
   is compared with the reference at the time it was measured.
 * **Yaw:** part of the attitude setpoint; PX4 tracks it.
-* **Horizontal:** open loop (reference acceleration -> tilt). The virtual
-  drone has no position sensor, so expect drift. If a pose topic exists
-  (`pose_topic:=/mavros/local_position/pose`), a PD loop closes it.
+* **Horizontal:** reference acceleration -> tilt, plus a PD position hold
+  when a pose topic is given (`pose_topic`). The drone has no horizontal
+  position sensor: without a pose, it drifts 2–8 m per flight in the sim.
+  In the Duckiematrix, `matrix_pose_bridge` publishes the simulator's true
+  pose on `/matrix/true_pose` (the sim's equivalent of a motion-capture
+  system). Both launch files start it and use it by default (`true_pose:=true`;
+  pass `true_pose:=false` on the physical drone). The hold feeds back the
+  position predicted 0.3 s ahead (`xy_lead_s`), which offsets the sim's
+  ~0.3 s delay from tilt command to acceleration.
 
 Gains are in `assets/config/flight.yaml` (`flight_profile:=sim|physical`;
 the `physical` section is an untuned placeholder). **The LX's
@@ -257,8 +263,10 @@ engine, renderer and virtual drone as in `DEMO_hover_sim.md` step 0, but do
 ```sh
 cd /code/src/lx-dd-altitude-pid-control/dancing     # check the mount with: ls /code/src
 export PYTHONPATH=$PWD/packages/drone_primitives:$PYTHONPATH
+python3 -m drone_primitives.matrix_pose_bridge &    # the simulator's true pose -> /matrix/true_pose
 python3 -m drone_primitives.sim_runner --inprocess --flight-config assets/config/flight.yaml \
-  --out results/primitives/sim --ros-args -p range_topic:=/<ROBOT>/bottom_tof_driver_node/range
+  --out results/primitives/sim --ros-args -p range_topic:=/<ROBOT>/bottom_tof_driver_node/range \
+  -p pose_topic:=/matrix/true_pose
 # then a duration sweep for the minimum durations:
 python3 -m drone_primitives.sim_runner --inprocess --sweep --runs 0 --flight-config assets/config/flight.yaml \
   --out results/primitives/sim_sweep --ros-args -p range_topic:=/<ROBOT>/bottom_tof_driver_node/range
@@ -267,14 +275,20 @@ python3 -m drone_primitives.sim_runner --inprocess --sweep --runs 0 --flight-con
 The runner refuses to start if another node publishes setpoints, or if the
 ToF does not read the floor. Ctrl-C lands and hands over to AUTO.LAND.
 
-**Keep each flight under about 90 s.** With no horizontal position feedback,
-the virtual drone drifts. After about 2 minutes it reaches the edge of the
-`sandbox_drone` map: the ToF then reads uneven ground and finally nothing,
-which triggers the failsafe descent. So fly one run per flight
-(`--runs 1 --primitives hover ascend descend bounce yaw spin`) and reset the
-world between flights: restart the engine, `dts matrix run`, restart the
-virtual drone, then `dts matrix attach`. Wait for PX4's "Ready for takeoff"
-and copy the code in again (the restart clears it). Re-analyse saved
+**With the true-pose hold, fly everything in one long flight** (a 10-minute
+flight held position within a few cm). PX4 in the sim sometimes loses its
+simulated baro and compass right at arming. The flight in the air is not
+affected, but PX4 then refuses every later arm ("Arming denied: Resolve system
+health failures first" in the `dt-px4` log) until the virtual drone is
+restarted and attached again. Copy the code in again after a restart (the
+restart clears it).
+
+**Without the hold** (`pose_topic` unset), keep each flight under about 90 s:
+the virtual drone drifts and after about 2 minutes reaches the edge of the
+`sandbox_drone` map, where the ToF reads uneven ground and finally nothing,
+which triggers the failsafe descent. Then fly one run per flight and reset
+the world between flights: restart the engine, `dts matrix run`, restart the
+virtual drone, then `dts matrix attach`, and wait for PX4's "Ready for takeoff". Re-analyse saved
 traces (e.g. both folders together) with
 `python3 -m drone_primitives.characterize analyze results/primitives/sim/traces --out ...`.
 
@@ -312,9 +326,27 @@ Gains: `sim` profile (k 0.70, kp 0.10, ki 0.05, kd 0.05).
   clean but bounce overshoots by about 30 %; at 0.03, the loop oscillates.
   Fixing it needs a controller change (e.g. a better vertical speed estimate
   from the 15 Hz ToF), not new gains.
-* **Not scored:** translate, side_step and circle fly but cannot be measured,
-  because the sim has no usable horizontal position. Re-measure everything on
-  the physical drone: its `flight.yaml` profile is still untuned.
+* The physical drone's `flight.yaml` profile is still untuned.
+
+### Checkpoint results: horizontal moves (Duckiematrix, true-pose hold, 10 runs)
+
+Flown with the simulator's true pose (`matrix_pose_bridge`) for the hold and
+for the x/y in the traces. Sheet, traces and collection notes (including the
+first, untuned checkpoint and the delay measurement):
+[results/primitives/duckiematrix_true_pose](results/primitives/duckiematrix_true_pose/parameter_sheet.md).
+Hold gains: `xy_kp` 1.2, `xy_kd` 0.6, `xy_lead_s` 0.3, `xy_ff` 0.7.
+
+| Move | Accent lag | Amp ratio | Shape error | Passed | Min duration |
+|---|---|---|---|---|---|
+| translate 30 cm / 2 s | 373 ± 60 ms | 1.13 | 2.3 cm | 10/10 | 1.0 s |
+| side_step 20 cm / 2.5 s | 415 ± 39 ms | 1.02 | 1.6 cm | 10/10 | 2.0 s |
+| circle r 20 cm / 6 s | 406 ± 48 ms | 1.07 | 3.1 cm | 10/10 | 4.0 s |
+
+* The accent lags are in `assets/config/latency.yaml` (`response_ms`).
+* **Minimum durations for Track C to adopt:** translate 1.0 s, side_step
+  2.0 s, circle 4.0 s (not yet in `limits.yaml`).
+* Without the hold the drone drifted 8 m in a 40 s flight; with it, a 75 s
+  hover stayed within 1.8 cm of the takeoff point.
 
 ## Part D playback and measurement
 
