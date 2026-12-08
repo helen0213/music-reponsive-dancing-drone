@@ -25,6 +25,7 @@ setup(
             "primitives_node = drone_primitives.primitives_node:main",
             "sim_runner = drone_primitives.sim_runner:main",
             "characterize = drone_primitives.characterize:main",
+            "matrix_pose_bridge = drone_primitives.matrix_pose_bridge:main",
         ],
     },
 )

@@ -73,6 +73,12 @@ class FlightGains:
     max_tilt_deg: float = 10.0
     xy_kp: float = 1.2  # used only with a horizontal position measurement
     xy_kd: float = 1.0
+    # Feed back the position predicted this far ahead (xy + lead * velocity),
+    # s: offsets the delay between a tilt command and the drone accelerating
+    # (about 0.3 s in the Duckiematrix), which otherwise makes the hold ring.
+    xy_lead_s: float = 0.0
+    # Scale of the moves' horizontal acceleration feedforward (1 = full).
+    xy_ff: float = 1.0
     # Yaw of the takeoff frame's +x axis in ENU, deg, when it cannot be read
     # from the IMU. ENU +90 deg = PX4 "hold the boot heading" (see the LX).
     default_heading_deg: float = 90.0
@@ -283,9 +289,10 @@ class FlightController:
         pos, vel, acc = (np.asarray(a, dtype=float) for a in (ref.position, ref.velocity, ref.acceleration))
 
         # Horizontal: desired world acceleration -> tilt.
-        a_xy = acc[:2].copy()
-        if self.xy is not None:
-            a_xy += g.xy_kp * (pos[:2] - self.xy) + g.xy_kd * (vel[:2] - self.xy_vel)
+        a_xy = g.xy_ff * acc[:2]
+        if self.xy is not None and self.z is not None and self.z > g.land_detect_m:  # airborne only
+            xy_ahead = self.xy + g.xy_lead_s * self.xy_vel
+            a_xy += g.xy_kp * (pos[:2] - xy_ahead) + g.xy_kd * (vel[:2] - self.xy_vel)
         psi = self.yaw_rel if self.yaw_rel is not None else ref.yaw
         a_fwd = math.cos(psi) * a_xy[0] + math.sin(psi) * a_xy[1]
         a_left = -math.sin(psi) * a_xy[0] + math.cos(psi) * a_xy[1]

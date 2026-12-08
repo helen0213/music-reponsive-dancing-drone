@@ -28,8 +28,14 @@ sim:
   accel_feedforward: true
   thrust_exponent: 2.0    # fitted: force ~ thrust^2 in the Duckiematrix
   max_tilt_deg: 10.0
-  xy_kp: 1.2              # only used with a pose_topic
-  xy_kd: 1.0
+  # Horizontal hold, only used with a pose_topic (matrix_pose_bridge in the sim).
+  # Tuned for the sim's ~0.3 s delay from tilt command to acceleration
+  # (measured from the hold checkpoint traces); without the lead the hold
+  # rings for seconds after every move.
+  xy_kp: 1.2
+  xy_kd: 0.6
+  xy_lead_s: 0.3
+  xy_ff: 0.7
   default_heading_deg: 90.0
   ground_offset: 0.0456   # bottom ToF reading on the floor in the sim
   land_detect_m: 0.08

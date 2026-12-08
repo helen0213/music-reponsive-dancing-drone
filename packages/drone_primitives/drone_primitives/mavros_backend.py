@@ -49,7 +49,7 @@ from mavros_msgs.srv import CommandBool, CommandLong, SetMode
 from rclpy.qos import qos_profile_sensor_data
 from sensor_msgs.msg import Imu, Range
 
-from .flight_control import FlightController, FlightGains, Reference, euler_from_quaternion
+from .flight_control import FlightController, FlightGains, Reference, VelocityEstimator, euler_from_quaternion
 
 
 class Phase(enum.Enum):
@@ -65,6 +65,8 @@ class Phase(enum.Enum):
 class MavrosBackend:
     PREFLIGHT_COUNT = 100
     RANGE_TIMEOUT = 1.0
+    POSE_TIMEOUT = 0.5  # s: an older horizontal pose is dropped (open loop again) rather than used
+    POSE_VEL_TAU = 0.1  # s: low-pass on the velocity differentiated from the pose
     ARM_TIMEOUT = 10.0
     TOUCHDOWN_TIMEOUT = 3.0
     DISARM_TIMEOUT = 40.0  # s on the floor waiting for PX4 (LAND mode) to disarm by itself
@@ -96,6 +98,9 @@ class MavrosBackend:
         self.cli_arm = node.create_client(CommandBool, "/mavros/cmd/arming")
         self.cli_cmd = node.create_client(CommandLong, "/mavros/cmd/command")
         self._pose0: Optional[np.ndarray] = None
+        self._last_pose_xy: Optional[np.ndarray] = None
+        self._pose_time = -math.inf
+        self._pose_vel = (VelocityEstimator(self.POSE_VEL_TAU), VelocityEstimator(self.POSE_VEL_TAU))
         self.on_abort = None  # set by primitives_node: called with a reason when a takeoff cannot happen
         self.log.info(f"MAVROS backend: range={range_topic} imu={imu_topic} pose={pose_topic or '(none: open-loop xy)'}")
 
@@ -123,12 +128,24 @@ class MavrosBackend:
 
     def _on_pose(self, msg: PoseStamped):
         p = np.array([msg.pose.position.x, msg.pose.position.y])
+        self._last_pose_xy = p  # captured as the origin at arming
         if self._pose0 is None:
             return
+        now = time.monotonic()
         d = p - self._pose0
         h = self.ctl.heading0  # ENU -> takeoff frame
-        self.ctl.on_position([math.cos(h) * d[0] + math.sin(h) * d[1], -math.sin(h) * d[0] + math.cos(h) * d[1]])
-        self._last_pose_xy = p
+        xy = (math.cos(h) * d[0] + math.sin(h) * d[1], -math.sin(h) * d[0] + math.cos(h) * d[1])
+        vel = [est.update(now, v) for est, v in zip(self._pose_vel, xy)]
+        self._pose_time = now
+        self.ctl.on_position(xy, vel)
+
+    def _check_pose_age(self, now: float):
+        """Fall back to open-loop horizontal control when the pose stops arriving."""
+        if self.ctl.xy is not None and now - self._pose_time > self.POSE_TIMEOUT:
+            self.log.warn(f"Horizontal pose older than {self.POSE_TIMEOUT:.1f} s: open-loop xy until it returns.")
+            self.ctl.xy = None
+            for est in self._pose_vel:
+                est.reset()
 
     @property
     def range_age(self) -> float:
@@ -181,7 +198,10 @@ class MavrosBackend:
                     return
                 self.ctl.capture_heading()
                 self.ctl.reset()
-                self._pose0 = getattr(self, "_last_pose_xy", None)
+                self._pose0 = self._last_pose_xy
+                self.ctl.xy = None  # until the first pose relative to the new origin
+                for est in self._pose_vel:
+                    est.reset()
                 self.log.info(f"Armed in OFFBOARD at z={self.ctl.z:.3f} m: flying.")
                 self._set_phase(Phase.FLYING)
             elif now - self._arm_started > self.ARM_TIMEOUT:
@@ -199,6 +219,7 @@ class MavrosBackend:
                 self.log.warn("Vehicle disarmed externally.")
                 self._set_phase(Phase.GROUNDED)
             else:
+                self._check_pose_age(now)
                 ref = Reference(np.asarray(position, float), np.asarray(velocity, float),
                                 np.asarray(acceleration, float), float(yaw))
                 cmd = self.ctl.update(now, ref)

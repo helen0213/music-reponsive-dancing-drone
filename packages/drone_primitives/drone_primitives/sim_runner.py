@@ -214,6 +214,10 @@ class Runner:
             raise SystemExit(f"takeoff failed: {r['message']}")
         try:
             self.spin_for(3.0)  # settle
+            z = self.latest().get("z")
+            if z is None or abs(z - a.altitude) > 0.15:
+                # e.g. the Duckiematrix ignores PX4 (keyboard mode after a world reset)
+                raise RuntimeError(f"did not climb: z={z} m after takeoff to {a.altitude} m")
             plan = [(run, *m) for run in range(a.runs) for m in run_sequence()]
             if a.sweep:
                 plan += [(0, *m) for m in sweep_sequence()]

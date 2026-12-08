@@ -61,6 +61,23 @@ def test_left_acceleration_rolls_negative():
     assert cmd.roll == pytest.approx(-math.atan2(1.0, G))
 
 
+def test_position_hold_uses_the_lead_prediction():
+    # 0.1 m short of the reference but closing at 0.5 m/s: with a 0.3 s lead the
+    # predicted position is 0.05 m past it, so the hold already brakes.
+    hold = dict(xy_kp=1.0, xy_kd=0.0, ground_offset=0.0)
+    ref = Reference(np.array([0.1, 0, 0.5]))
+    for lead, want in ((0.0, 0.1), (0.3, -0.05)):
+        ctl = _hover_ctl(xy_lead_s=lead, **hold)
+        ctl.on_position([0.0, 0.0], [0.5, 0.0])
+        assert ctl.update(0.0, ref).pitch == pytest.approx(math.atan2(want, G))
+
+
+def test_feedforward_scale():
+    ctl = _hover_ctl(xy_ff=0.5)
+    cmd = ctl.update(0.0, Reference(np.array([0, 0, 0.5]), acceleration=np.array([1.0, 0, 0])))
+    assert cmd.pitch == pytest.approx(math.atan2(0.5, G))
+
+
 def test_takeoff_frame_rotates_with_yaw():
     # After yawing +90 deg, takeoff-frame +x is the body's right: needs positive roll
     ctl = _hover_ctl()

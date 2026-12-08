@@ -79,7 +79,7 @@ class Clock:
 
 
 @pytest.fixture
-def env():
+def env(request):
     mods = {n: ModuleType(n) for n in ("geometry_msgs", "geometry_msgs.msg", "mavros_msgs", "mavros_msgs.msg",
                                        "mavros_msgs.srv", "rclpy", "rclpy.qos", "sensor_msgs", "sensor_msgs.msg")}
     mods["geometry_msgs.msg"].PoseStamped = PoseStamped
@@ -102,7 +102,8 @@ def env():
 
         with patch.object(mb, "time", clock):
             node = Node()
-            be = mb.MavrosBackend(node, FlightGains(), "/d/range", "/mavros/imu/data")
+            pose_topic = getattr(request, "param", "")  # parametrize indirectly to add a pose topic
+            be = mb.MavrosBackend(node, FlightGains(), "/d/range", "/mavros/imu/data", pose_topic)
 
             def tof(z):
                 node.subs["/d/range"](SimpleNamespace(range=z, min_range=0.0, max_range=4.0))
@@ -116,14 +117,20 @@ def env():
                 vars(s).update(kw)
                 node.subs["/mavros/state"](s)
 
-            def tick(n=1, pos=(0, 0, 0), z=None):
+            def pose(x, y):
+                node.subs["/pose"](SimpleNamespace(pose=SimpleNamespace(position=SimpleNamespace(x=x, y=y, z=0.0))))
+
+            def tick(n=1, pos=(0, 0, 0), z=None, xy=None):
                 for _ in range(n):
                     clock.t += 0.05
                     if z is not None:
                         tof(z)
+                    if xy is not None:
+                        pose(*xy)
                     be.send(pos, 0.0, (0, 0, 0), (0, 0, 0), 0.0)
 
-            yield SimpleNamespace(be=be, node=node, mb=mb, tof=tof, imu=imu, state=state, tick=tick, clock=clock)
+            yield SimpleNamespace(be=be, node=node, mb=mb, tof=tof, imu=imu, state=state, tick=tick, clock=clock,
+                                  pose=pose)
         sys.modules.pop("drone_primitives.mavros_backend", None)
 
 
@@ -250,3 +257,58 @@ def test_sim_profile_stays_armed_and_takes_off_again(env):
     env.be.request_arm()
     env.tick(1, z=0.05)
     assert env.be.phase == env.mb.Phase.FLYING  # already armed: no new arming round
+
+
+# --------------------------------------------------------------------------- #
+# Horizontal position loop (pose_topic)
+# --------------------------------------------------------------------------- #
+with_pose = pytest.mark.parametrize("env", ["/pose"], indirect=True)
+
+
+@with_pose
+def test_pose_origin_is_captured_at_arming(env):
+    env.pose(5.0, -2.0)  # wherever the drone sits before takeoff
+    _to_flying(env)
+    env.tick(1, pos=(0, 0, 0.5), z=0.5, xy=(5.0, -2.0))
+    assert env.be.ctl.xy == pytest.approx([0.0, 0.0], abs=1e-9)
+
+
+@with_pose
+def test_pose_is_rotated_into_the_takeoff_frame_with_velocity(env):
+    env.pose(0.0, 0.0)
+    _to_flying(env)  # IMU yaw = ENU +90 deg: takeoff +x is ENU +y
+    for k in range(20):  # ENU +y at 0.2 m/s -> takeoff +x
+        env.tick(1, pos=(0, 0, 0.5), z=0.5, xy=(0.0, 0.01 * (k + 1)))
+    assert env.be.ctl.xy == pytest.approx([0.2, 0.0], abs=1e-6)
+    assert env.be.ctl.xy_vel[0] == pytest.approx(0.2, abs=0.03)
+    assert env.be.ctl.xy_vel[1] == pytest.approx(0.0, abs=1e-6)
+
+
+@with_pose
+def test_pose_tilts_the_drone_back_toward_the_reference(env):
+    env.pose(0.0, 0.0)
+    _to_flying(env)
+    env.tick(10, pos=(0, 0, 0.5), z=0.5, xy=(0.0, 0.3))  # 0.3 m ahead of the takeoff point
+    assert env.be.last_cmd.pitch < 0.0  # pitch back (negative = toward -x of the takeoff frame)
+
+
+@with_pose
+def test_stale_pose_falls_back_to_open_loop(env):
+    env.pose(0.0, 0.0)
+    _to_flying(env)
+    env.tick(2, pos=(0, 0, 0.5), z=0.5, xy=(0.0, 0.3))
+    assert env.be.ctl.xy is not None
+    env.tick(int(env.mb.MavrosBackend.POSE_TIMEOUT / 0.05) + 2, pos=(0, 0, 0.5), z=0.5)
+    assert env.be.ctl.xy is None
+    assert env.be.last_cmd.pitch == pytest.approx(0.0) and env.be.last_cmd.roll == pytest.approx(0.0)
+    env.tick(1, pos=(0, 0, 0.5), z=0.5, xy=(0.0, 0.3))  # the loop resumes when the pose returns
+    assert env.be.ctl.xy is not None
+
+
+@with_pose
+def test_no_horizontal_correction_on_the_floor(env):
+    env.pose(0.0, 0.0)
+    _to_flying(env)
+    env.tick(3, pos=(0, 0, 0.0), z=0.0, xy=(0.0, 0.3))
+    assert env.be.ctl.xy is not None
+    assert env.be.last_cmd.pitch == pytest.approx(0.0) and env.be.last_cmd.roll == pytest.approx(0.0)
