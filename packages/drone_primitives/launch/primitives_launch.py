@@ -13,12 +13,17 @@ or run the 10-run checkpoint:  ros2 run drone_primitives sim_runner --out /data/
 (add --sweep for the minimum durations, and relaunch with enforce_limits:=false).
 
 The LX's altitude_pid_node must NOT be running (both would publish setpoints).
+
+In the Duckiematrix, true_pose:=true (the default) also starts matrix_pose_bridge
+and holds position on the simulator's true pose (/matrix/true_pose); translate,
+side_step and circle are scored from it. Use true_pose:=false on the physical drone.
 """
 
 import os
 
 from launch import LaunchDescription
-from launch.actions import DeclareLaunchArgument
+from launch.actions import DeclareLaunchArgument, SetLaunchConfiguration
+from launch.conditions import IfCondition
 from launch.substitutions import LaunchConfiguration, PathJoinSubstitution
 from launch_ros.actions import Node
 from launch_ros.parameter_descriptions import ParameterValue
@@ -37,8 +42,22 @@ def generate_launch_description():
             DeclareLaunchArgument("flight_profile", default_value="sim"),
             DeclareLaunchArgument("hover_altitude", default_value="0.7"),
             DeclareLaunchArgument("enforce_limits", default_value="true"),
+            DeclareLaunchArgument("true_pose", default_value="true",
+                                  description="Duckiematrix only: hold position on the simulator's true pose "
+                                              "(starts matrix_pose_bridge). false on the physical drone."),
+            DeclareLaunchArgument("matrix_url", default_value="http://host.docker.internal:7501"),
             DeclareLaunchArgument("pose_topic", default_value="",
-                                  description="Optional PoseStamped (e.g. /mavros/local_position/pose) for closed-loop xy."),
+                                  description="Optional PoseStamped for closed-loop xy (set by true_pose)."),
+            SetLaunchConfiguration("pose_topic", "/matrix/true_pose", condition=IfCondition(LaunchConfiguration("true_pose"))),
+            Node(
+                condition=IfCondition(LaunchConfiguration("true_pose")),
+                package="drone_primitives",
+                executable="matrix_pose_bridge",
+                name="matrix_pose_bridge",
+                output="screen",
+                emulate_tty=True,
+                parameters=[{"url": arg("matrix_url"), "topic": "/matrix/true_pose"}],
+            ),
             DeclareLaunchArgument(
                 "range_topic",
                 default_value="/" + os.environ.get("VEHICLE_NAME", "dd24") + "/bottom_tof_driver_node/range",

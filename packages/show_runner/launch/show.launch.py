@@ -7,6 +7,10 @@ ros2 launch show_runner show.launch.py \
 config_path is a DIRECTORY containing limits.yaml, latency.yaml and flight.yaml.
 primitives_node flies PX4 through MAVROS by default (backend:=mavros,
 flight_profile:=sim|physical); stop the LX altitude_pid_node first.
+In the Duckiematrix, true_pose:=true (the default) also starts
+matrix_pose_bridge and gives primitives_node the simulator's true pose
+(/matrix/true_pose) to hold position: without it the virtual drone drifts
+metres per minute. Use true_pose:=false on the physical drone.
 Audio is not a parameter: the music is played externally (phone) and the
 laptop sends the start signal on show/start_at (or manually on show/start_in).
 """
@@ -16,7 +20,7 @@ import os
 from launch import LaunchDescription
 from launch.conditions import IfCondition, UnlessCondition
 from launch.actions import DeclareLaunchArgument, SetLaunchConfiguration
-from launch.substitutions import LaunchConfiguration, PathJoinSubstitution
+from launch.substitutions import LaunchConfiguration, PathJoinSubstitution, PythonExpression
 from launch_ros.actions import Node
 from launch_ros.parameter_descriptions import ParameterValue
 
@@ -64,6 +68,24 @@ def generate_launch_description():
             DeclareLaunchArgument("model_sim", default_value="false",
                                   description="Run a local altitude response model in place of the drone."),
             SetLaunchConfiguration("range_topic", "/show/model_range", condition=IfCondition(LaunchConfiguration("model_sim"))),
+            DeclareLaunchArgument("true_pose", default_value="true",
+                                  description="Duckiematrix only: hold position on the simulator's true pose "
+                                              "(starts matrix_pose_bridge). false on the physical drone."),
+            DeclareLaunchArgument("matrix_url", default_value="http://host.docker.internal:7501",
+                                  description="Duckiematrix engine's world-side server, for matrix_pose_bridge."),
+            DeclareLaunchArgument("pose_topic", default_value="",
+                                  description="PoseStamped for the horizontal hold (set by true_pose)."),
+            SetLaunchConfiguration("pose_topic", "/matrix/true_pose", condition=IfCondition(LaunchConfiguration("true_pose"))),
+            Node(
+                condition=IfCondition(PythonExpression(["'", LaunchConfiguration("true_pose"), "' == 'true' and '",
+                                                        LaunchConfiguration("model_sim"), "' != 'true'"])),
+                package="drone_primitives",
+                executable="matrix_pose_bridge",
+                name="matrix_pose_bridge",
+                output="screen",
+                emulate_tty=True,
+                parameters=[{"url": as_str("matrix_url"), "topic": "/matrix/true_pose"}],
+            ),
             Node(
                 condition=IfCondition(LaunchConfiguration("model_sim")),
                 package="show_runner", executable="altitude_model", output="screen",
@@ -80,7 +102,7 @@ def generate_launch_description():
                 parameters=[{"config_path": ParameterValue(limits_file, value_type=str), "hover_altitude": hover_altitude,
                              "backend": as_str("backend"), "range_topic": as_str("range_topic"),
                              "flight_config": ParameterValue(flight_file, value_type=str),
-                             "flight_profile": as_str("flight_profile")}],
+                             "flight_profile": as_str("flight_profile"), "pose_topic": as_str("pose_topic")}],
             ),
             Node(
                 package="show_runner",
